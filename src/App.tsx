@@ -22,6 +22,7 @@ import PresupuestoPage from "./pages/PresupuestoPage";
 import WorkOrdersPage from "./pages/WorkOrdersPage";
 import PriceCompetitionPage from "./pages/PriceCompetitionPage";
 import ComisionistasPage from "./pages/ComisionistasPage";
+import ComparadorPreciosPage from "./pages/ComparadorPreciosPage";
 import HelpAssistantWidget from "@/components/help/HelpAssistantWidget";
 
 import NotFound from "./pages/NotFound";
@@ -102,6 +103,11 @@ const App = () => (
               <Route path="/comisionistas" element={
                 <ProtectedRoute allowedRoles={['Administrator', 'Administracion']}>
                   <ComisionistasPage />
+                </ProtectedRoute>
+              } />
+              <Route path="/comparador-precios" element={
+                <ProtectedRoute allowedRoles={['Administrator', 'Administracion']}>
+                  <ComparadorPreciosPage />
                 </ProtectedRoute>
               } />
               {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}

@@ -1,0 +1,146 @@
+import { useQuery } from '@tanstack/react-query';
+import { supabase } from '@/integrations/supabase/client';
+
+// Funciones de Supabase del comparador de proveedores (ver migraciones comparador_*).
+// No están en los tipos generados, por eso se llaman con un cast.
+type RpcSinTipos = {
+  rpc: (fn: string, args?: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
+};
+// Se llama como método del cliente: separado pierde el "this" y falla.
+const rpc = (fn: string, args?: Record<string, unknown>) =>
+  (supabase as unknown as RpcSinTipos).rpc(fn, args);
+
+export type TipoVehiculo = 'auto' | 'camion' | 'agro' | 'moto';
+
+export interface MarcaDisponible {
+  marca: string;
+  proveedores: number;
+  nombres: string[];
+  items: number;
+  ultima_lista: string | null;
+}
+
+export interface CategoriaDisponible {
+  categoria: string;
+  proveedores: number;
+  marcas_compartidas: number;
+  items: number;
+}
+
+export interface FilaComparacion {
+  grupo: string;
+  categoria: string;
+  marca: string;
+  medida: string | null;
+  indice: string | null;
+  modelo: string | null;
+  proveedor: string;
+  supplier_id: string;
+  tipo: TipoVehiculo | null;
+  codigo: string | null;
+  descripcion: string | null;
+  stock: string | null;
+  lista: string | null;
+  lista_fecha: string | null;
+  lista_vieja: boolean;
+  precio_lista: number;
+  moneda: string;
+  cotizacion: number | null;
+  precio_ars: number | null;
+  factor_descuento: number | null;
+  detalle_descuento: string | null;
+  precio_neto: number | null;
+  condiciones: string[] | null;
+  avisos: string[] | null;
+  proveedores_en_grupo: number;
+  es_mejor: boolean;
+  diferencia_vs_mejor_pct: number | null;
+}
+
+export interface FilaMedida extends FilaComparacion {
+  carga: number | null;
+  velocidad: string | null;
+  velocidad_rango: number | null;
+  atributos: string[] | null;
+}
+
+function aNumeros<T extends FilaComparacion>(f: T): T {
+  return {
+    ...f,
+    precio_lista: Number(f.precio_lista),
+    precio_ars: f.precio_ars == null ? null : Number(f.precio_ars),
+    precio_neto: f.precio_neto == null ? null : Number(f.precio_neto),
+    factor_descuento: f.factor_descuento == null ? null : Number(f.factor_descuento),
+    cotizacion: f.cotizacion == null ? null : Number(f.cotizacion),
+    diferencia_vs_mejor_pct: f.diferencia_vs_mejor_pct == null ? null : Number(f.diferencia_vs_mejor_pct),
+  };
+}
+
+/** Todas las marcas y proveedores de una medida, con índice de carga/velocidad y características. */
+export function useComparacionPorMedida(params: { medida: string; categoria: string; tipo: TipoVehiculo | null }) {
+  const { medida, categoria, tipo } = params;
+  const lista = medida.replace(/\D/g, '').length >= 4;
+  return useQuery({
+    queryKey: ['comparar-medida', medida, categoria, tipo],
+    enabled: lista,
+    queryFn: async () => {
+      const { data, error } = await rpc('comparar_por_medida', { p_medida: medida, p_categoria: categoria, p_tipo: tipo });
+      if (error) throw new Error(error.message);
+      return ((data ?? []) as FilaMedida[]).map((f) => ({ ...aNumeros(f), carga: f.carga == null ? null : Number(f.carga) }));
+    },
+    staleTime: 60 * 1000,
+  });
+}
+
+export function useCategoriasComparables() {
+  return useQuery({
+    queryKey: ['comparar-categorias'],
+    queryFn: async () => {
+      const { data, error } = await rpc('comparar_categorias_disponibles');
+      if (error) throw new Error(error.message);
+      return (data ?? []) as CategoriaDisponible[];
+    },
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+export function useMarcasComparables(categoria: string | null) {
+  return useQuery({
+    queryKey: ['comparar-marcas', categoria],
+    enabled: !!categoria,
+    queryFn: async () => {
+      const { data, error } = await rpc('comparar_marcas_disponibles', { p_categoria: categoria });
+      if (error) throw new Error(error.message);
+      return (data ?? []) as MarcaDisponible[];
+    },
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+/** marca null = todas las marcas de la categoría */
+export function useComparacion(params: {
+  categoria: string | null;
+  marca: string | null;
+  habilitado: boolean;
+  tipo: TipoVehiculo | null;
+  buscar: string;
+  soloComparables: boolean;
+}) {
+  const { categoria, marca, habilitado, tipo, buscar, soloComparables } = params;
+  return useQuery({
+    queryKey: ['comparar-precios', categoria, marca, tipo, buscar, soloComparables],
+    enabled: habilitado && !!categoria,
+    queryFn: async () => {
+      const { data, error } = await rpc('comparar_precios_marca', {
+        p_categoria: categoria,
+        p_marca: marca,
+        p_tipo: tipo,
+        p_buscar: buscar.trim() || null,
+        p_solo_comparables: soloComparables,
+      });
+      if (error) throw new Error(error.message);
+      return ((data ?? []) as FilaComparacion[]).map(aNumeros);
+    },
+    staleTime: 60 * 1000,
+  });
+}
