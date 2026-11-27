@@ -92,6 +92,38 @@ export function useComparacionPorMedida(params: { medida: string; categoria: str
   });
 }
 
+export type EstadoLista = 'al_dia' | 'parcial' | 'atrasada' | 'muy_atrasada' | 'sin_lista';
+
+export interface EstadoListaProveedor {
+  supplier_id: string;
+  proveedor: string;
+  telefono: string | null;
+  email: string | null;
+  ultima_lista: string | null;
+  dias: number | null;
+  frecuencia_dias: number | null;
+  limite_dias: number;
+  estado: EstadoLista;
+  marcas: { marca: string; categoria: string; fecha: string; dias: number; vieja: boolean }[];
+  marcas_viejas: number;
+  items: number;
+  ultimo_mail: string | null;
+  mail_sin_cargar: { fecha: string; asunto: string | null; archivo: string | null; estado: string } | null;
+}
+
+/** Qué proveedores hace tiempo no mandan lista (ver estado_listas_proveedores en Supabase). */
+export function useEstadoListas() {
+  return useQuery({
+    queryKey: ['estado-listas'],
+    queryFn: async () => {
+      const { data, error } = await rpc('estado_listas_proveedores');
+      if (error) throw new Error(error.message);
+      return ((data ?? []) as EstadoListaProveedor[]).map((p) => ({ ...p, items: Number(p.items) }));
+    },
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
 export function useCategoriasComparables() {
   return useQuery({
     queryKey: ['comparar-categorias'],

@@ -7,6 +7,7 @@ Código: `src/pages/ComparadorPreciosPage.tsx`, `src/components/comparador-preci
 
 - **Por medida**: escribís una medida y muestra todas las marcas y proveedores de la más barata a la más cara, con índice de carga (kg), velocidad (km/h), características (de carga, XL, lonas, A/T, M/T, H/T, runflat, M+S) y si tiene más o menos carga/velocidad que las demás opciones de esa medida.
 - **Por proveedor**: misma marca entre proveedores (o todas las marcas en accesorios). Una tarjeta por proveedor con el descuento usado, lo que se suma aparte (pago, contado, volumen) y avisos.
+- **Listas**: qué proveedores hace tiempo no mandan lista (`estado_listas_proveedores`). Cada proveedor se compara con lo que suele tardar según los mails que llegaron (`ingesta_listas_log`): atrasada pasado 1,5 × su frecuencia, con un mínimo de 30 días; muy atrasada al doble. Estados: al día, al día salvo algunas marcas, atrasada, muy atrasada, nunca se cargó. Muestra las marcas con lista vieja, los mails con lista que llegaron pero no se cargaron, y botones para pedir la lista por WhatsApp o mail. Arriba del Comparador aparece un aviso con la cantidad de atrasados.
 
 ## Cómo calcula (Supabase, sin IA)
 
@@ -23,7 +24,7 @@ Funciones que usa la pantalla: `comparar_categorias_disponibles()`, `comparar_ma
 
 Están en el historial de migraciones del proyecto; para traerlas como archivos: `supabase db pull`.
 
-`comparador_proveedores_tablas`, `comparador_lector_notas`, `comparador_lector_notas_ajustes`, `comparador_claves_producto`, `comparador_claves_producto_v2`, `comparador_funcion_comparar`, `comparador_descuento_sin_tabla_temporal`, `comparador_ya_aplicado_sin_numeros`, `comparador_precio_final_ya_aplicado`, `comparador_medidas_con_x`, `comparador_categorias`, `comparador_por_medida`, `comparador_atributos_carga`, `comparador_factor_6_decimales`.
+`comparador_proveedores_tablas`, `comparador_lector_notas`, `comparador_lector_notas_ajustes`, `comparador_claves_producto`, `comparador_claves_producto_v2`, `comparador_funcion_comparar`, `comparador_descuento_sin_tabla_temporal`, `comparador_ya_aplicado_sin_numeros`, `comparador_precio_final_ya_aplicado`, `comparador_medidas_con_x`, `comparador_categorias`, `comparador_por_medida`, `comparador_atributos_carga`, `comparador_factor_6_decimales`, `estado_listas_proveedores`, `estado_listas_parcial`.
 
 ## Pendiente
 
