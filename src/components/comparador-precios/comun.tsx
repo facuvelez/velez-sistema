@@ -14,6 +14,7 @@ export const TIPOS: { value: TipoVehiculo | 'todos'; label: string }[] = [
   { value: 'camion', label: 'Camión' },
   { value: 'agro', label: 'Agro' },
   { value: 'moto', label: 'Moto' },
+  { value: 'cuatri', label: 'Cuatriciclo' },
 ];
 
 // Avisos que dependen del producto puntual; el resto se muestran una vez por proveedor.

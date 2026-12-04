@@ -10,7 +10,7 @@ type RpcSinTipos = {
 const rpc = (fn: string, args?: Record<string, unknown>) =>
   (supabase as unknown as RpcSinTipos).rpc(fn, args);
 
-export type TipoVehiculo = 'auto' | 'camion' | 'agro' | 'moto';
+export type TipoVehiculo = 'auto' | 'camion' | 'agro' | 'moto' | 'cuatri';
 
 export interface MarcaDisponible {
   marca: string;
