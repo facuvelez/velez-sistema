@@ -124,6 +124,28 @@ export function useEstadoListas() {
   });
 }
 
+export interface ListaParaRevisar {
+  id: string;
+  proveedor: string;
+  fecha: string;
+  asunto: string | null;
+  archivo: string;
+  motivo: string | null;
+}
+
+/** Listas que llegaron por mail y la carga automática no pudo leer (no se usa IA: esperan revisión). */
+export function useListasParaRevisar() {
+  return useQuery({
+    queryKey: ['listas-para-revisar'],
+    queryFn: async () => {
+      const { data, error } = await rpc('listas_para_revisar');
+      if (error) throw new Error(error.message);
+      return (data ?? []) as ListaParaRevisar[];
+    },
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
 export function useCategoriasComparables() {
   return useQuery({
     queryKey: ['comparar-categorias'],

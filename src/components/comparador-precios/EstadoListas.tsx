@@ -6,7 +6,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
-import { useEstadoListas, type EstadoLista, type EstadoListaProveedor } from '@/hooks/useCompararProveedores';
+import { useEstadoListas, useListasParaRevisar, type EstadoLista, type EstadoListaProveedor } from '@/hooks/useCompararProveedores';
 import { fecha } from './comun';
 
 const ESTADOS: Record<EstadoLista, { titulo: string; clase: string; orden: number }> = {
@@ -21,6 +21,7 @@ const PARA_PEDIR: EstadoLista[] = ['muy_atrasada', 'atrasada', 'parcial'];
 const MOTIVO_MAIL: Record<string, string> = {
   sin_adjunto: 'no se encontró el adjunto',
   revisar_manual: 'quedó para revisar a mano',
+  necesita_revision: 'necesita revisión',
   error: 'dio error al cargarla',
   pendiente: 'todavía no se procesó',
 };
@@ -139,6 +140,36 @@ function TarjetaProveedor({ p }: { p: EstadoListaProveedor }) {
   );
 }
 
+/** Listas que llegaron y no se pudieron leer solas. Se muestran siempre, aunque el proveedor esté al día. */
+function ParaRevisar() {
+  const { data, error } = useListasParaRevisar();
+  if (error) return <p className="mb-4 text-sm text-destructive">No pude cargar las listas para revisar: {(error as Error).message}</p>;
+  if (!data?.length) return null;
+  return (
+    <Card className="mb-4 border-warning/40">
+      <CardContent className="space-y-3 p-4">
+        <div>
+          <p className="flex items-center gap-2 font-display text-lg font-semibold leading-tight">
+            <MailWarning className="h-4 w-4 text-warning" /> Necesitan revisión ({data.length})
+          </p>
+          <p className="text-sm text-muted-foreground">
+            Llegaron por mail, pero no se pudieron leer automáticamente. Mientras tanto se usan los precios de la lista anterior.
+          </p>
+        </div>
+        <ul className="divide-y">
+          {data.map((l) => (
+            <li key={l.id} className="py-2 text-sm">
+              <span className="font-medium">{l.proveedor}</span> · {l.archivo}{' '}
+              <span className="text-muted-foreground">({fecha(l.fecha)})</span>
+              {l.motivo && <p className="text-muted-foreground">Motivo: {l.motivo}</p>}
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function EstadoListas() {
   const q = useEstadoListas();
   const [soloPedir, setSoloPedir] = useState(true);
@@ -163,6 +194,8 @@ export default function EstadoListas() {
         Qué proveedores hace tiempo no mandan lista. Cada proveedor se compara con lo que suele tardar (según los mails que
         llegaron), con un mínimo de 30 días. Mientras una lista esté vieja, el Comparador puede mostrar precios desactualizados.
       </p>
+
+      <ParaRevisar />
 
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {(
