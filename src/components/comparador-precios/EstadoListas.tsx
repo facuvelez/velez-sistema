@@ -4,9 +4,18 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
+import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
-import { useEstadoListas, useListasParaRevisar, type EstadoLista, type EstadoListaProveedor } from '@/hooks/useCompararProveedores';
+import {
+  useEstadoListas,
+  useListasParaRevisar,
+  useResolverLista,
+  type EstadoLista,
+  type EstadoListaProveedor,
+  type ListaParaRevisar,
+} from '@/hooks/useCompararProveedores';
 import { fecha } from './comun';
 
 const ESTADOS: Record<EstadoLista, { titulo: string; clase: string; orden: number }> = {
@@ -140,8 +149,49 @@ function TarjetaProveedor({ p }: { p: EstadoListaProveedor }) {
   );
 }
 
-/** Listas que llegaron y no se pudieron leer solas. Se muestran siempre, aunque el proveedor esté al día. */
-function ParaRevisar() {
+/** Elegir de qué proveedor es una lista, o descartarla. */
+function ElegirProveedor({ lista, proveedores }: { lista: ListaParaRevisar; proveedores: EstadoListaProveedor[] }) {
+  const [elegido, setElegido] = useState(lista.supplier_id ?? '');
+  const resolver = useResolverLista();
+  const { toast } = useToast();
+  const guardar = (proveedorId: string | null) =>
+    resolver.mutate(
+      { id: lista.id, proveedorId },
+      {
+        onSuccess: () =>
+          toast({
+            title: proveedorId ? 'Proveedor confirmado' : 'Lista descartada',
+            description: proveedorId ? 'La lista se carga en la próxima pasada (9, 13 o 18 hs).' : undefined,
+          }),
+        onError: (e) => toast({ title: 'No se pudo guardar', description: (e as Error).message, variant: 'destructive' }),
+      },
+    );
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2">
+      <Select value={elegido} onValueChange={setElegido}>
+        <SelectTrigger className="h-9 w-56" aria-label={`Proveedor de ${lista.archivo}`}>
+          <SelectValue placeholder="¿De qué proveedor es?" />
+        </SelectTrigger>
+        <SelectContent>
+          {proveedores.map((p) => (
+            <SelectItem key={p.supplier_id} value={p.supplier_id}>
+              {p.proveedor}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <Button size="sm" disabled={!elegido || resolver.isPending} onClick={() => guardar(elegido)}>
+        Confirmar
+      </Button>
+      <Button size="sm" variant="ghost" disabled={resolver.isPending} onClick={() => guardar(null)}>
+        Descartar
+      </Button>
+    </div>
+  );
+}
+
+/** Listas que llegaron y no se pudieron cargar solas. Se muestran siempre, aunque el proveedor esté al día. */
+function ParaRevisar({ proveedores }: { proveedores: EstadoListaProveedor[] }) {
   const { data, error } = useListasParaRevisar();
   if (error) return <p className="mb-4 text-sm text-destructive">No pude cargar las listas para revisar: {(error as Error).message}</p>;
   if (!data?.length) return null;
@@ -153,7 +203,7 @@ function ParaRevisar() {
             <MailWarning className="h-4 w-4 text-warning" /> Necesitan revisión ({data.length})
           </p>
           <p className="text-sm text-muted-foreground">
-            Llegaron por mail, pero no se pudieron leer automáticamente. Mientras tanto se usan los precios de la lista anterior.
+            Llegaron por mail, pero no se pudieron cargar solas. Mientras tanto, si había una lista anterior, se usan esos precios.
           </p>
         </div>
         <ul className="divide-y">
@@ -162,6 +212,7 @@ function ParaRevisar() {
               <span className="font-medium">{l.proveedor}</span> · {l.archivo}{' '}
               <span className="text-muted-foreground">({fecha(l.fecha)})</span>
               {l.motivo && <p className="text-muted-foreground">Motivo: {l.motivo}</p>}
+              {l.sin_confirmar && <ElegirProveedor lista={l} proveedores={proveedores} />}
             </li>
           ))}
         </ul>
@@ -195,7 +246,7 @@ export default function EstadoListas() {
         llegaron), con un mínimo de 30 días. Mientras una lista esté vieja, el Comparador puede mostrar precios desactualizados.
       </p>
 
-      <ParaRevisar />
+      <ParaRevisar proveedores={[...lista].sort((a, b) => a.proveedor.localeCompare(b.proveedor))} />
 
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {(

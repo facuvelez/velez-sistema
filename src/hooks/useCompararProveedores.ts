@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 
 // Funciones de Supabase del comparador de proveedores (ver migraciones comparador_*).
@@ -134,6 +134,9 @@ export interface ListaParaRevisar {
   asunto: string | null;
   archivo: string;
   motivo: string | null;
+  /** No se sabe con certeza de qué proveedor es: hay que elegirlo a mano. */
+  sin_confirmar: boolean;
+  supplier_id: string | null;
 }
 
 /** Listas que llegaron por mail y la carga automática no pudo leer (no se usa IA: esperan revisión). */
@@ -146,6 +149,20 @@ export function useListasParaRevisar() {
       return (data ?? []) as ListaParaRevisar[];
     },
     staleTime: 5 * 60 * 1000,
+  });
+}
+
+/** Confirma de qué proveedor es una lista (proveedorId) o la descarta (null). */
+export function useResolverLista() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, proveedorId }: { id: string; proveedorId: string | null }) => {
+      const { error } = proveedorId
+        ? await rpc('asignar_proveedor_lista', { p_log_id: id, p_supplier_id: proveedorId })
+        : await rpc('descartar_lista', { p_log_id: id });
+      if (error) throw new Error(error.message);
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['listas-para-revisar'] }),
   });
 }
 
