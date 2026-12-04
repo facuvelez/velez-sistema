@@ -1,1 +1,8 @@
 project_id = "bgblnidnbrnhimyunvia"
+
+# Las llama n8n con su propia clave (X-Webhook-Secret), no con un usuario del sistema.
+[functions.cargar-lista-plantilla]
+verify_jwt = false
+
+[functions.vista-previa-pdf]
+verify_jwt = false
