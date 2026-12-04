@@ -14,7 +14,7 @@ import {
   type FilaMedida,
   type TipoVehiculo,
 } from '@/hooks/useCompararProveedores';
-import { CeldaPrecio, SelectorCategoria, TIPOS, useDebounced } from './comun';
+import { CeldaPrecio, fecha, SelectorCategoria, TIPOS, useDebounced } from './comun';
 
 // Índice de carga -> kg por cubierta (tabla estándar ETRTO)
 const KG_POR_INDICE: Record<number, number> = {
@@ -216,7 +216,7 @@ export default function PorMedida() {
                   </p>
                   <p className="text-sm">
                     <span className="font-semibold">{formatCurrency(masBarata ?? 0)}</span> en {opciones[0].mejor.proveedor}
-                    {opciones[0].mejor.stock ? ` · stock ${opciones[0].mejor.stock}` : ''}
+                    {opciones[0].mejor.stock ? ` · stock ${opciones[0].mejor.stock}` : ''} · lista del {fecha(opciones[0].mejor.lista_fecha)}
                   </p>
                 </div>
               </CardContent>
@@ -297,7 +297,7 @@ export default function PorMedida() {
                       <CeldaPrecio
                         f={o.mejor}
                         destacado={i === 0}
-                        nota={`en ${o.mejor.proveedor}${dif && dif > 0.05 ? ` · +${dif.toLocaleString('es-AR', { maximumFractionDigits: 1 })}% que la más barata` : ''}`}
+                        nota={`en ${o.mejor.proveedor}${dif && dif > 0.05 ? ` · +${dif.toLocaleString('es-AR', { maximumFractionDigits: 1 })}% que la más barata` : ''} · lista del ${fecha(o.mejor.lista_fecha)}`}
                       />
                       {otros.length > 0 && (
                         <div className="flex flex-wrap justify-end gap-1">
@@ -306,7 +306,7 @@ export default function PorMedida() {
                               key={f.proveedor}
                               f={f}
                               destacado={false}
-                              nota={f.proveedor}
+                              nota={`${f.proveedor} · ${fecha(f.lista_fecha)}`}
                               className="w-auto border text-xs font-normal"
                             />
                           ))}

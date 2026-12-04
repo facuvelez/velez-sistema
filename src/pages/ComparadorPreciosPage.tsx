@@ -1,12 +1,15 @@
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, Scale } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CalendarClock, Scale } from 'lucide-react';
 import { AppHeader } from '@/components/AppHeader';
 import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import PorProveedor from '@/components/comparador-precios/PorProveedor';
 import PorMedida from '@/components/comparador-precios/PorMedida';
 import EstadoListas, { contarParaPedir } from '@/components/comparador-precios/EstadoListas';
+import { fecha } from '@/components/comparador-precios/comun';
 import { useEstadoListas } from '@/hooks/useCompararProveedores';
+import { cn } from '@/lib/utils';
 
 const VISTAS = ['medida', 'proveedor', 'listas'] as const;
 type Vista = (typeof VISTAS)[number];
@@ -18,6 +21,12 @@ export default function ComparadorPreciosPage() {
   const vista: Vista = pedida && VISTAS.includes(pedida) ? pedida : 'medida';
   const estadoQ = useEstadoListas();
   const atrasados = contarParaPedir(estadoQ.data);
+  const ultima = (estadoQ.data ?? [])
+    .filter((p) => p.ultima_carga)
+    .sort((a, b) => new Date(b.ultima_carga!).getTime() - new Date(a.ultima_carga!).getTime())[0];
+  const conLista = (estadoQ.data ?? [])
+    .filter((p) => p.ultima_lista)
+    .sort((a, b) => b.ultima_lista!.localeCompare(a.ultima_lista!) || a.proveedor.localeCompare(b.proveedor));
   const irA = (v: Vista) => setParams({ vista: v }, { replace: true });
 
   return (
@@ -37,6 +46,49 @@ export default function ComparadorPreciosPage() {
             <p className="text-sm text-muted-foreground">
               Costo neto de compra con los descuentos de las notas de cada proveedor. Tocá un precio para ver el cálculo.
             </p>
+            {ultima && (
+              <div className="mt-1 flex flex-wrap items-center gap-x-1.5 text-sm">
+                <CalendarClock className="h-4 w-4 shrink-0 text-muted-foreground" />
+                <span>
+                  Última carga de listas:{' '}
+                  <span className="font-semibold">
+                    {new Date(ultima.ultima_carga!).toLocaleString('es-AR', {
+                      day: '2-digit',
+                      month: '2-digit',
+                      year: '2-digit',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                      hour12: false,
+                      timeZone: 'America/Argentina/Buenos_Aires',
+                    })}
+                  </span>{' '}
+                  ({ultima.proveedor})
+                </span>
+                <Popover>
+                  <PopoverTrigger className="text-muted-foreground underline">Ver la fecha de cada proveedor</PopoverTrigger>
+                  <PopoverContent align="start" className="max-h-96 w-80 overflow-y-auto">
+                    <p className="mb-2 text-xs text-muted-foreground">
+                      Fecha de la lista más nueva que mandó cada proveedor. Algunas de sus marcas pueden tener una anterior.
+                    </p>
+                    <ul className="divide-y text-sm">
+                      {conLista.map((p) => (
+                        <li key={p.supplier_id} className="flex justify-between gap-3 py-1.5">
+                          <span>{p.proveedor}</span>
+                          <span
+                            className={cn(
+                              'shrink-0 tabular-nums',
+                              (p.estado === 'atrasada' || p.estado === 'muy_atrasada') && 'font-medium text-warning',
+                            )}
+                          >
+                            {fecha(p.ultima_lista)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </PopoverContent>
+                </Popover>
+              </div>
+            )}
           </div>
         </div>
 

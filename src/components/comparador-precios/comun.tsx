@@ -170,7 +170,7 @@ export function DetallePrecio({ f }: { f: FilaComparacion }) {
         <dd className="text-right font-semibold tabular-nums">{f.precio_neto != null ? formatCurrency(f.precio_neto) : '—'}</dd>
         <dt className="text-muted-foreground">Stock</dt>
         <dd className="text-right">{f.stock || 'sin dato'}</dd>
-        <dt className="text-muted-foreground">Lista</dt>
+        <dt className="text-muted-foreground">Lista del</dt>
         <dd className="text-right">{fecha(f.lista_fecha)}</dd>
       </dl>
       {f.detalle_descuento && <p className="rounded-md bg-muted px-2 py-1.5 text-xs">{f.detalle_descuento}</p>}

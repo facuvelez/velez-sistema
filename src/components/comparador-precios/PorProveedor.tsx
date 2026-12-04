@@ -297,6 +297,7 @@ export default function PorProveedor() {
                         {proveedores.map((p) => (
                           <TableHead key={p} className="min-w-[130px] text-right">
                             {p}
+                            <span className="block text-[11px] font-normal">lista del {fecha(listaProveedor.get(p) ?? null)}</span>
                           </TableHead>
                         ))}
                         <TableHead className="min-w-[110px] text-right">Ahorro</TableHead>

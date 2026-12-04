@@ -99,7 +99,10 @@ export interface EstadoListaProveedor {
   proveedor: string;
   telefono: string | null;
   email: string | null;
+  /** Día en que el proveedor mandó su lista más nueva. */
   ultima_lista: string | null;
+  /** Cuándo se cargó una lista suya en el sistema por última vez. */
+  ultima_carga: string | null;
   dias: number | null;
   frecuencia_dias: number | null;
   limite_dias: number;
