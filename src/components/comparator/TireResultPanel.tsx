@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
-import { CheckCircle2, AlertTriangle, XCircle, Gauge } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, XCircle, Gauge, MinusCircle, Info } from 'lucide-react';
 import {
   fmtNum, formatPct,
   type VerdictResult, type CheckStatus,
@@ -28,7 +28,7 @@ interface Props {
   nuevoLI?: number;
   originalSR?: string;
   nuevoSR?: string;
-  recommendation: Recommendation;
+  recommendation?: Recommendation;
   category?: TireCategory;
   extras?: TechExtras;
 }
@@ -36,6 +36,7 @@ interface Props {
 const statusIcon = (s: CheckStatus, className = 'h-5 w-5') => {
   if (s === 'ok') return <CheckCircle2 className={`${className} text-emerald-600`} />;
   if (s === 'warn') return <AlertTriangle className={`${className} text-amber-600`} />;
+  if (s === 'na') return <MinusCircle className={`${className} text-muted-foreground`} />;
   return <XCircle className={`${className} text-destructive`} />;
 };
 
@@ -60,6 +61,7 @@ export const TireResultPanel: React.FC<Props> = ({
   const velMarcada = Math.round(100 / (1 + drift / 100));
   const li = (n?: number) => (n != null ? loadKgFor(category, n) : null);
   const sr = (s?: string) => (s ? speedKmhFor(category, s) : null);
+  const faltan = verdict.checks.filter((c) => c.status === 'na').map((c) => c.label.toLowerCase());
 
   return (
     <div className="space-y-4">
@@ -77,8 +79,20 @@ export const TireResultPanel: React.FC<Props> = ({
                 </Badge>
               </div>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-3">
               <TireVisualizer diamOriginal={verdict.diamOriginal} diamNuevo={verdict.diamNuevo} />
+              {faltan.length > 0 && verdict.global !== 'fail' && (
+                <p className="flex items-start gap-2 text-xs text-muted-foreground bg-muted/40 rounded-md p-2">
+                  <Info className="h-4 w-4 mt-0.5 flex-shrink-0" />
+                  <span>Falta confirmar {faltan.join(' y ')}: el veredicto solo mira las medidas.</span>
+                </p>
+              )}
+              {verdict.estimado && (
+                <p className="flex items-start gap-2 text-xs text-muted-foreground bg-muted/40 rounded-md p-2">
+                  <Info className="h-4 w-4 mt-0.5 flex-shrink-0" />
+                  <span>Una de las medidas está en pulgadas y su diámetro es aproximado. Confirmalo con la ficha del fabricante si el resultado queda al límite.</span>
+                </p>
+              )}
             </CardContent>
           </Card>
         </div>
@@ -139,7 +153,11 @@ export const TireResultPanel: React.FC<Props> = ({
                       <TableCell className="font-medium">Código de velocidad</TableCell>
                       <TableCell>{originalSR} ({sr(originalSR) ?? '—'} km/h)</TableCell>
                       <TableCell>{nuevoSR} ({sr(nuevoSR) ?? '—'} km/h)</TableCell>
-                      <TableCell>—</TableCell>
+                      <TableCell>
+                        {sr(nuevoSR) != null && sr(originalSR) != null
+                          ? `${(sr(nuevoSR)! - sr(originalSR)!).toString().replace(/^(?!-)/, '+')} km/h`
+                          : '—'}
+                      </TableCell>
                     </TableRow>
                   )}
                 </TableBody>
@@ -221,6 +239,7 @@ export const TireResultPanel: React.FC<Props> = ({
       </div>
 
       {/* Fila 3: Recomendación */}
+      {recommendation && (
       <Card className="border-primary/30 bg-primary/5">
         <CardHeader><CardTitle className="text-lg">Tipo de cubierta recomendado</CardTitle></CardHeader>
         <CardContent className="space-y-2">
@@ -234,6 +253,7 @@ export const TireResultPanel: React.FC<Props> = ({
           )}
         </CardContent>
       </Card>
+      )}
 
       {/* Fila 4: Referencia técnica según categoría */}
       {category !== 'turismo' && (

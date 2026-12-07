@@ -16,7 +16,7 @@ const EMPTY: TireFormValues = {
 
 interface ResultState {
   verdict: VerdictResult;
-  recommendation: Recommendation;
+  recommendation?: Recommendation;
   originalLabel: string;
   nuevoLabel: string;
   originalLI?: number;
@@ -36,19 +36,17 @@ export const TireComparator: React.FC = () => {
   const errors = useMemo(() => {
     const e: { original?: string; nuevo?: string } = {};
     if (values.originalSize.trim()) {
-      try { parseTireByCategory(category, values.originalSize); } catch (err: any) { e.original = err.message; }
+      try { parseTireByCategory(category, values.originalSize); } catch (err) { e.original = (err as Error).message; }
     }
     if (values.nuevoSize.trim()) {
-      try { parseTireByCategory(category, values.nuevoSize); } catch (err: any) { e.nuevo = err.message; }
+      try { parseTireByCategory(category, values.nuevoSize); } catch (err) { e.nuevo = (err as Error).message; }
     }
     return e;
   }, [values.originalSize, values.nuevoSize, category]);
 
+  // Alcanza con las dos medidas: índices, vehículo y uso suman datos pero son opcionales.
   const canCompare =
     !!values.originalSize.trim() && !!values.nuevoSize.trim() &&
-    !!values.originalLI.trim() && !!values.nuevoLI.trim() &&
-    !!values.originalSR.trim() && !!values.nuevoSR.trim() &&
-    (category !== 'turismo' || (!!values.vehicleType && !!values.usage && !!values.load)) &&
     !errors.original && !errors.nuevo;
 
   const handleChange = (next: TireFormValues) => {
@@ -75,12 +73,12 @@ export const TireComparator: React.FC = () => {
         category, original, nuevo,
         loadIndexOriginal: Number.isFinite(oLI) ? oLI : undefined,
         loadIndexNuevo: Number.isFinite(nLI) ? nLI : undefined,
-        speedRatingOriginal: values.originalSR || undefined,
-        speedRatingNuevo: values.nuevoSR || undefined,
+        speedRatingOriginal: values.originalSR.trim() || undefined,
+        speedRatingNuevo: values.nuevoSR.trim() || undefined,
       });
-      const recommendation = getRecommendation(
-        values.vehicleType as any, values.usage as any, values.load as any,
-      );
+      const recommendation = values.vehicleType && values.usage
+        ? getRecommendation(values.vehicleType, values.usage, values.load || 'normal')
+        : undefined;
       setResult({
         verdict, recommendation,
         originalLabel: original.raw, nuevoLabel: nuevo.raw,

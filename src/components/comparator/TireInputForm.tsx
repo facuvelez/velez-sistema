@@ -9,9 +9,9 @@ import {
 import type { VehicleType, Usage, Load } from '@/utils/tireRecommendation';
 import { MOTO_CATALOG, getMarcas, getModelos, type MotoEntry } from '@/utils/motoData';
 import {
-  CATEGORY_META, AGRICULTURAL_TREAD_TYPES, AGRICULTURAL_TECHNOLOGIES,
+  CATEGORY_META, AGRICULTURAL_TREAD_TYPES,
   OTR_TREAD_CODES, OTR_PLY_RATINGS, INDUSTRIAL_TREAD_TYPES,
-  TRUCK_POSITIONS, TRUCK_PLY_RATINGS, ATV_TREAD_TYPES, ATV_PLY_RATINGS,
+  TRUCK_PLY_RATINGS, ATV_TREAD_TYPES, ATV_PLY_RATINGS,
   type TireCategory, type TechExtras,
 } from '@/utils/tireCalculatorExtended';
 
@@ -124,14 +124,14 @@ export const TireInputForm: React.FC<Props> = ({
               <Input
                 value={values.originalLI}
                 onChange={(e) => set('originalLI', e.target.value)}
-                placeholder={`${meta.liPlaceholder} (LI)`}
+                placeholder={`Carga, ej. ${meta.liPlaceholder} (opcional)`}
                 inputMode="numeric"
                 className="h-8 text-sm"
               />
               <Input
                 value={values.originalSR}
                 onChange={(e) => set('originalSR', e.target.value.toUpperCase())}
-                placeholder={`${meta.srPlaceholder} (vel.)`}
+                placeholder={`Velocidad, ej. ${meta.srPlaceholder} (opcional)`}
                 className="h-8 text-sm"
               />
             </div>
@@ -150,14 +150,14 @@ export const TireInputForm: React.FC<Props> = ({
               <Input
                 value={values.nuevoLI}
                 onChange={(e) => set('nuevoLI', e.target.value)}
-                placeholder={`${meta.liPlaceholder} (LI)`}
+                placeholder={`Carga, ej. ${meta.liPlaceholder} (opcional)`}
                 inputMode="numeric"
                 className="h-8 text-sm"
               />
               <Input
                 value={values.nuevoSR}
                 onChange={(e) => set('nuevoSR', e.target.value.toUpperCase())}
-                placeholder={`${meta.srPlaceholder} (vel.)`}
+                placeholder={`Velocidad, ej. ${meta.srPlaceholder} (opcional)`}
                 className="h-8 text-sm"
               />
             </div>
@@ -221,7 +221,7 @@ export const TireInputForm: React.FC<Props> = ({
         {/* Selectores comunes: vehículo/uso/carga */}
         <div className="grid grid-cols-3 gap-3 pt-2 border-t">
           <div>
-            <Label className="text-xs">Tipo de vehículo</Label>
+            <Label className="text-xs">Tipo de vehículo (opcional)</Label>
             <Select value={values.vehicleType} onValueChange={(v) => {
               const next = { ...values, vehicleType: v as VehicleType };
               if (v === 'moto' && (values.usage === 'mixto' || values.usage === 'offroad')) next.usage = '';
@@ -240,7 +240,7 @@ export const TireInputForm: React.FC<Props> = ({
             </Select>
           </div>
           <div>
-            <Label className="text-xs">Uso predominante</Label>
+            <Label className="text-xs">Uso predominante (opcional)</Label>
             <Select value={values.usage} onValueChange={(v) => set('usage', v as Usage)}>
               <SelectTrigger className="h-8 text-sm"><SelectValue placeholder="Seleccionar" /></SelectTrigger>
               <SelectContent>
@@ -269,7 +269,7 @@ export const TireInputForm: React.FC<Props> = ({
             </Select>
           </div>
           <div>
-            <Label className="text-xs">Carga típica</Label>
+            <Label className="text-xs">Carga típica (opcional)</Label>
             <Select value={values.load} onValueChange={(v) => set('load', v as Load)}>
               <SelectTrigger className="h-8 text-sm"><SelectValue placeholder="Seleccionar" /></SelectTrigger>
               <SelectContent>
@@ -361,7 +361,7 @@ const determinarHuella = (posicion: string, terreno: string, categoria: TireCate
   if (categoria === 'camion') {
     if (posicion === 'direccion') return 'S';
     if (posicion === 'remolque') return 'T';
-    if (posicion === 'all') return 'AP';
+    if (posicion === 'all') return 'A';
     return 'D';
   }
   if (categoria === 'cuatriciclo') {
@@ -472,7 +472,8 @@ const AsistenteIdentificacion: React.FC<AsistenteProps> = ({ category, originalS
         tipoHuella: huella,
         construccion,
         camara: respuestaCamara as 'TL' | 'TT',
-        posicion: category === 'camion' ? respuestaPosicion : undefined,
+        // La ficha de camión usa el código de posición (D/S/T/A), que es la misma huella.
+        posicion: category === 'camion' ? huella : undefined,
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

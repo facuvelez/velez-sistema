@@ -3,12 +3,10 @@
 
 import {
   calcVerdict,
-  loadIndexToKg as turismoLI,
-  speedRatingToKmh as turismoSR,
+  loadIndexToKg,
+  speedRatingToKmh,
   type TireSize,
   type VerdictResult,
-  type CheckStatus,
-  type CheckResult,
 } from './tireCalculator';
 
 export type TireCategory =
@@ -23,21 +21,6 @@ export type TireCategory =
 export const AGRICULTURAL_SPEED_RATING: Record<string, number> = {
   A2: 10, A3: 15, A4: 20, A5: 25, A6: 30, A8: 40,
   B: 50, C: 60, D: 65, E: 70, F: 80,
-};
-
-export const AGRICULTURAL_LOAD_INDEX: Record<number, number> = {
-  100: 800, 101: 825, 102: 850, 103: 875, 104: 900, 105: 925, 106: 950,
-  107: 975, 108: 1000, 109: 1030, 110: 1060, 111: 1090, 112: 1120, 113: 1150,
-  114: 1180, 115: 1215, 116: 1250, 117: 1285, 118: 1320, 119: 1360, 120: 1400,
-  121: 1450, 122: 1500, 123: 1550, 124: 1600, 125: 1650, 126: 1700, 127: 1750,
-  128: 1800, 129: 1850, 130: 1900, 131: 1950, 132: 2000, 133: 2060, 134: 2120,
-  135: 2180, 136: 2240, 137: 2300, 138: 2360, 139: 2430, 140: 2500, 141: 2575,
-  142: 2650, 143: 2725, 144: 2800, 145: 2900, 146: 3000, 147: 3075, 148: 3150,
-  149: 3250, 150: 3350, 151: 3450, 152: 3550, 153: 3650, 154: 3750, 155: 3875,
-  156: 4000, 157: 4125, 158: 4250, 159: 4375, 160: 4500, 161: 4625, 162: 4750,
-  163: 4875, 164: 5000, 165: 5150, 166: 5300, 167: 5450, 168: 5600, 169: 5800,
-  170: 6000, 171: 6150, 172: 6300, 173: 6500, 174: 6700, 175: 6900, 176: 7100,
-  177: 7300, 178: 7500, 179: 7750, 180: 8000,
 };
 
 export const AGRICULTURAL_TREAD_TYPES: Record<string, { name: string; desc: string }> = {
@@ -100,8 +83,6 @@ export const TRUCK_SPEED_RATING: Record<string, number> = {
   F: 80, G: 90, J: 100, K: 110, L: 120, M: 130, N: 140, P: 150,
 };
 
-export const TRUCK_LOAD_INDEX: Record<number, number> = AGRICULTURAL_LOAD_INDEX;
-
 // ============== ATV / UTV ==============
 export const ATV_TREAD_TYPES: Record<string, { name: string; desc: string }> = {
   AT: { name: 'All Terrain / Todo terreno', desc: 'Tacos intermedios. Senderos mixtos, barro moderado, arena. El más versátil.' },
@@ -126,10 +107,10 @@ export interface CategoryMeta {
 
 export const CATEGORY_META: Record<TireCategory, CategoryMeta> = {
   turismo: {
-    label: '🚗 Turismo / Camioneta / Moto',
+    label: '🚗 Auto / Camioneta / Utilitario / Moto',
     sizePlaceholder: '205/55R16',
-    sizeHint: 'Formato métrico: ancho/perfil R rodado',
-    speedRatings: ['Q', 'R', 'S', 'T', 'H', 'V', 'W', 'Y'],
+    sizeHint: 'Ej: 205/55R16 · 195/75R16C · 31x10.50R15 · motos 120/70-17 o 2.75-18',
+    speedRatings: ['L', 'N', 'P', 'Q', 'R', 'S', 'T', 'H', 'V', 'W', 'Y'],
     liPlaceholder: '91',
     srPlaceholder: 'H',
   },
@@ -160,7 +141,7 @@ export const CATEGORY_META: Record<TireCategory, CategoryMeta> = {
   camion: {
     label: '🚛 Camión',
     sizePlaceholder: '295/80R22.5',
-    sizeHint: 'Métrico (295/80R22.5) o simple (11R22.5)',
+    sizeHint: 'Ej: 295/80R22.5 · 11R22.5 · 1000-20 · 900R20 · 7.50-16',
     speedRatings: Object.keys(TRUCK_SPEED_RATING),
     liPlaceholder: '152',
     srPlaceholder: 'M',
@@ -179,7 +160,24 @@ export const CATEGORY_META: Record<TireCategory, CategoryMeta> = {
 const METRIC_RE = /^(?:(IF|VF|CFO)\s*)?(\d{3})\s*\/\s*(\d{2,3})\s*R\s*(\d{2}(?:\.\d)?)$/i;
 const IMPERIAL_RADIAL_RE = /^(\d+(?:\.\d+)?)\s*R\s*(\d+(?:\.\d+)?)$/i;
 const IMPERIAL_BIAS_RE = /^(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)$/;
-const ATV_RE = /^(\d+(?:\.\d+)?)\s*[xX]\s*(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)$/;
+
+// Medidas de ruta, ya normalizadas (mayúsculas, sin espacios, coma → punto)
+// 205/55R16 · 195/75R16C · LT265/75R16 · 120/70ZR17 · 120/70-17 · 120/70x17 · 90/90-18
+const ROAD_METRIC_RE = /^(?:P|LT)?(\d{2,3})\/(\d{2,3})(ZR|R-|R|-|X|B|D)(\d{1,2}(?:\.\d)?)(C|LT|XL|RF)?$/;
+// 31x10.50R15 · 25x8-12 · 26x9R14
+const FLOTATION_RE = /^(?:LT)?(\d{2}(?:\.\d{1,2})?)X(\d{1,2}(?:\.\d{1,2})?)(R|-|B|D)?(\d{1,2}(?:\.\d)?)(LT|C)?$/;
+// 11R22.5 · 1000-20 · 10.00R20 · 900X20 · 7.50-16 · 2.75-18 · 300-17
+const INCH_RE = /^(\d{1,2}(?:\.\d{1,2})?|\d{3,4})(R|-|X|B|D)(\d{2}(?:\.\d)?)(C|LT)?$/;
+
+// Medidas de referencia de fabricante para camión/utilitario en pulgadas, donde ancho × perfil
+// no alcanza: [diámetro exterior, ancho de sección real] en mm.
+const MEDIDAS_PULGADAS: Record<string, [number, number]> = {
+  '7|16': [775, 200], '7.5|16': [805, 215], '8.25|16': [855, 235], '7.5|20': [935, 215],
+  '8.25|20': [974, 236], '9|20': [1019, 259], '10|20': [1054, 278], '11|20': [1085, 293],
+  '11|22': [1135, 293], '12|20': [1125, 315], '12|24': [1226, 315], '8|17.5': [800, 203],
+  '10|22.5': [1020, 254], '11|22.5': [1054, 279], '12|22.5': [1085, 300], '13|22.5': [1124, 320],
+  '11|24.5': [1104, 279],
+};
 
 function fromImperial(widthIn: number, rimIn: number, assumedProfile: number, raw: string): TireSize {
   return {
@@ -187,7 +185,73 @@ function fromImperial(widthIn: number, rimIn: number, assumedProfile: number, ra
     profile: assumedProfile,
     rim: rimIn,
     raw,
+    estimado: true,
   };
+}
+
+function normalizar(s: string): string {
+  return s.toUpperCase().replace(/,/g, '.').replace(/\s+/g, '');
+}
+
+function rodado(n: string): string {
+  return String(parseFloat(n));
+}
+
+function parseRoad(cat: 'turismo' | 'camion', input: string): TireSize {
+  const s = normalizar(input);
+
+  const met = s.match(ROAD_METRIC_RE);
+  if (met) {
+    const w = +met[1], p = +met[2], r = parseFloat(met[4]);
+    if (w < 60 || w > 460) throw new Error('Ancho fuera de rango (60–460 mm)');
+    if (p < 20 || p > 100) throw new Error('Perfil fuera de rango (20–100)');
+    if (r < 8 || r > 26) throw new Error('Rodado fuera de rango (8–26)');
+    const sep = met[3] === 'ZR' ? 'ZR' : met[3].startsWith('R') ? 'R' : '-';
+    const suf = met[5] === 'C' || met[5] === 'LT' ? met[5] : '';
+    return { width: w, profile: p, rim: r, raw: `${met[1]}/${met[2]}${sep}${rodado(met[4])}${suf}` };
+  }
+
+  const flo = s.match(FLOTATION_RE);
+  if (flo && cat === 'turismo') {
+    const od = parseFloat(flo[1]), w = parseFloat(flo[2]), r = parseFloat(flo[4]);
+    if (od <= r) throw new Error('El diámetro debe ser mayor al rodado');
+    return {
+      width: Math.round(w * 25.4),
+      profile: Math.round((((od - r) / 2) / w) * 1000) / 10,
+      rim: r,
+      od: od * 25.4,
+      raw: `${flo[1]}x${flo[2]}${flo[3] === 'R' ? 'R' : '-'}${rodado(flo[4])}`,
+    };
+  }
+
+  const inch = s.match(INCH_RE);
+  if (inch) {
+    let w = parseFloat(inch[1]);
+    if (!inch[1].includes('.') && w >= 100) w = w / 100; // 1000 → 10.00, 275 → 2.75
+    const r = parseFloat(inch[3]);
+    if (w < 2 || w > 16) throw new Error('Ancho en pulgadas fuera de rango');
+    if (r < 8 || r > 26) throw new Error('Rodado fuera de rango (8–26)');
+    const radial = inch[2] === 'R';
+    const wTxt = Number.isInteger(w) && radial && r % 1 !== 0 ? String(w) : w.toFixed(2);
+    const raw = `${wTxt}${radial ? 'R' : '-'}${rodado(inch[3])}${inch[4] ?? ''}`;
+    const conocida = MEDIDAS_PULGADAS[`${w}|${r}`];
+    if (conocida) {
+      const [od, ancho] = conocida;
+      return { width: ancho, profile: Math.round(((od - r * 25.4) / 2 / ancho) * 100), rim: r, od, raw };
+    }
+    // Moto convencional (2.75-18, 3.00-17): alto ≈ ancho.
+    // Sin cámara de camión (rodado .5): alto ≈ 86% del ancho. Resto: ≈ 105%.
+    const esMoto = w <= 5;
+    const ratio = esMoto ? 100 : r % 1 !== 0 ? 86 : 105;
+    const t = fromImperial(w, r, ratio, raw);
+    return esMoto ? { ...t, estimado: false } : t;
+  }
+
+  throw new Error(
+    cat === 'camion'
+      ? 'Formato inválido. Ej: 295/80R22.5, 11R22.5, 1000-20 o 900R20'
+      : 'Formato inválido. Ej: 205/55R16, 195/75R16C, 31x10.50R15, 120/70-17 o 2.75-18'
+  );
 }
 
 export function parseTireByCategory(cat: TireCategory, input: string): TireSize {
@@ -195,15 +259,9 @@ export function parseTireByCategory(cat: TireCategory, input: string): TireSize 
   if (!s) throw new Error('Ingresá una medida');
 
   switch (cat) {
-    case 'turismo': {
-      const m = s.match(/^(\d{3})\s*\/\s*(\d{2,3})\s*R\s*(\d{2})$/i);
-      if (!m) throw new Error('Formato inválido. Ej: 205/55R16');
-      const w = +m[1], p = +m[2], r = +m[3];
-      if (w < 100 || w > 400) throw new Error('Ancho fuera de rango (100–400 mm)');
-      if (p < 20 || p > 95) throw new Error('Perfil fuera de rango (20–95)');
-      if (r < 10 || r > 26) throw new Error('Rodado fuera de rango (10–26)');
-      return { width: w, profile: p, rim: r, raw: `${w}/${p}R${r}` };
-    }
+    case 'turismo':
+    case 'camion':
+      return parseRoad(cat, s);
     case 'agricola': {
       const met = s.match(METRIC_RE);
       if (met) {
@@ -230,46 +288,30 @@ export function parseTireByCategory(cat: TireCategory, input: string): TireSize 
       if (rad) return fromImperial(+rad[1], +rad[2], 95, `${rad[1]}R${rad[2]}`);
       throw new Error('Formato industrial inválido. Ej: 6.00-9 o 8.25-15');
     }
-    case 'camion': {
-      const met = s.match(/^(\d{3})\s*\/\s*(\d{2,3})\s*R\s*(\d{2}(?:\.\d)?)$/i);
-      if (met) return { width: +met[1], profile: +met[2], rim: parseFloat(met[3]), raw: `${met[1]}/${met[2]}R${met[3]}` };
-      const trk = s.match(/^(\d+(?:\.\d+)?)\s*R\s*(\d+(?:\.\d+)?)$/i);
-      if (trk) return fromImperial(+trk[1], +trk[2], 92, `${trk[1]}R${trk[2]}`);
-      throw new Error('Formato camión inválido. Ej: 295/80R22.5 o 11R22.5');
-    }
     case 'cuatriciclo': {
-      const m = s.match(ATV_RE);
+      const m = normalizar(s).match(FLOTATION_RE);
       if (!m) throw new Error('Formato ATV inválido. Ej: 25x8-12');
-      const od = +m[1], w = +m[2], r = +m[3];
-      const sidewall = (od - r) / 2;
-      if (sidewall <= 0) throw new Error('El diámetro debe ser mayor al rodado');
-      const profile = (sidewall / w) * 100;
+      const od = parseFloat(m[1]), w = parseFloat(m[2]), r = parseFloat(m[4]);
+      if (od <= r) throw new Error('El diámetro debe ser mayor al rodado');
       return {
         width: Math.round(w * 25.4),
-        profile: Math.round(profile * 10) / 10,
+        profile: Math.round((((od - r) / 2) / w) * 1000) / 10,
         rim: r,
-        raw: `${od}x${w}-${r}`,
+        od: od * 25.4,
+        raw: `${m[1]}x${m[2]}-${rodado(m[4])}`,
       };
     }
   }
 }
 
-// ============== Load / Speed lookup per category ==============
-export function loadKgFor(cat: TireCategory, li: number): number | null {
-  if (cat === 'turismo') return turismoLI(li);
-  if (cat === 'agricola') return AGRICULTURAL_LOAD_INDEX[li] ?? turismoLI(li);
-  if (cat === 'camion') return TRUCK_LOAD_INDEX[li] ?? turismoLI(li);
-  return turismoLI(li) ?? AGRICULTURAL_LOAD_INDEX[li] ?? null;
+// ============== Load / Speed lookup ==============
+// Las tablas de índice de carga y código de velocidad son las mismas para todas las categorías.
+export function loadKgFor(_cat: TireCategory, li: number): number | null {
+  return loadIndexToKg(li);
 }
 
-export function speedKmhFor(cat: TireCategory, sr: string): number | null {
-  const u = sr.toUpperCase();
-  if (cat === 'turismo') return turismoSR(sr);
-  if (cat === 'camion') return TRUCK_SPEED_RATING[u] ?? turismoSR(sr);
-  if (cat === 'agricola' || cat === 'vial' || cat === 'industrial' || cat === 'cuatriciclo') {
-    return AGRICULTURAL_SPEED_RATING[u] ?? turismoSR(sr);
-  }
-  return turismoSR(sr);
+export function speedKmhFor(_cat: TireCategory, sr: string): number | null {
+  return speedRatingToKmh(sr);
 }
 
 // ============== Verdict extendido ==============
@@ -283,69 +325,23 @@ export interface VerdictExtInput {
   speedRatingNuevo?: string;
 }
 
+// Velocidad desde la cual una cubierta con código menor al original se acepta avisando.
+// Autos y camionetas: 150 km/h (sobre el máximo legal en autopista). Camión: 100 km/h.
+const VELOCIDAD_ACEPTABLE: Partial<Record<TireCategory, number>> = {
+  turismo: 150,
+  camion: 100,
+};
+
 export function calcVerdictExtended(input: VerdictExtInput): VerdictResult {
-  // Para turismo delegamos al cálculo original (mantiene sus tablas y detalles).
-  if (input.category === 'turismo') {
-    return calcVerdict({
-      original: input.original,
-      nuevo: input.nuevo,
-      loadIndexOriginal: input.loadIndexOriginal,
-      loadIndexNuevo: input.loadIndexNuevo,
-      speedRatingOriginal: input.speedRatingOriginal,
-      speedRatingNuevo: input.speedRatingNuevo,
-    });
-  }
-
-  // Para el resto: geometría base sin LI/SR, y reemplazamos esas dos filas.
-  const base = calcVerdict({ original: input.original, nuevo: input.nuevo });
-
-  const newChecks: CheckResult[] = base.checks.map((c) => {
-    if (c.label === 'Índice de carga' && input.loadIndexOriginal != null && input.loadIndexNuevo != null) {
-      const kgO = loadKgFor(input.category, input.loadIndexOriginal);
-      const kgN = loadKgFor(input.category, input.loadIndexNuevo);
-      let status: CheckStatus = 'ok';
-      let detail = '';
-      if (kgO == null || kgN == null) {
-        status = 'warn';
-        detail = 'Índice de carga fuera de tabla para esta categoría.';
-      } else if (kgN < kgO) {
-        status = 'fail';
-        detail = `Capacidad menor: ${kgN} kg vs ${kgO} kg original. No apto para esa carga.`;
-      } else if (kgN === kgO) {
-        detail = `Misma capacidad de carga (${kgN} kg).`;
-      } else {
-        detail = `Capacidad superior: ${kgN} kg vs ${kgO} kg original.`;
-      }
-      return { ...c, status, detail };
-    }
-    if (c.label === 'Índice de velocidad' && input.speedRatingOriginal && input.speedRatingNuevo) {
-      const oKmh = speedKmhFor(input.category, input.speedRatingOriginal);
-      const nKmh = speedKmhFor(input.category, input.speedRatingNuevo);
-      let status: CheckStatus = 'ok';
-      let detail = '';
-      if (oKmh == null || nKmh == null) {
-        status = 'warn';
-        detail = 'Código de velocidad no reconocido para esta categoría.';
-      } else if (nKmh < oKmh) {
-        status = 'fail';
-        detail = `Velocidad máxima menor: ${nKmh} km/h vs ${oKmh} km/h original.`;
-      } else if (nKmh === oKmh) {
-        detail = `Mismo rango de velocidad (${nKmh} km/h).`;
-      } else {
-        detail = `Rango superior: ${nKmh} km/h vs ${oKmh} km/h original.`;
-      }
-      return { ...c, status, detail };
-    }
-    return c;
+  return calcVerdict({
+    original: input.original,
+    nuevo: input.nuevo,
+    loadIndexOriginal: input.loadIndexOriginal,
+    loadIndexNuevo: input.loadIndexNuevo,
+    speedRatingOriginal: input.speedRatingOriginal,
+    speedRatingNuevo: input.speedRatingNuevo,
+    velocidadAceptable: VELOCIDAD_ACEPTABLE[input.category],
   });
-
-  const rank: Record<CheckStatus, number> = { ok: 0, warn: 1, fail: 2 };
-  const global = newChecks.reduce<CheckStatus>(
-    (acc, c) => (rank[c.status] >= rank[acc] ? c.status : acc),
-    'ok'
-  );
-
-  return { ...base, checks: newChecks, global };
 }
 
 // ============== Extras: campos técnicos por categoría ==============
