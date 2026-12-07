@@ -1,6 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { TireInputForm, type TireFormValues } from './TireInputForm';
 import { TireResultPanel } from './TireResultPanel';
+import { MedidasAlternativas } from './MedidasAlternativas';
+import { admiteAlternativas } from '@/utils/tireAlternativas';
 import { type VerdictResult } from '@/utils/tireCalculator';
 import { getRecommendation, type Recommendation } from '@/utils/tireRecommendation';
 import {
@@ -32,6 +34,12 @@ export const TireComparator: React.FC = () => {
   const [values, setValues] = useState<TireFormValues>(EMPTY);
   const [extras, setExtras] = useState<TechExtras>({});
   const [result, setResult] = useState<ResultState | null>(null);
+  const resultadoRef = useRef<HTMLDivElement>(null);
+
+  // Medida original ya leída: alcanza para sugerir alternativas aunque no haya medida nueva
+  const originalOk = useMemo(() => {
+    try { return parseTireByCategory(category, values.originalSize); } catch { return null; }
+  }, [category, values.originalSize]);
 
   const errors = useMemo(() => {
     const e: { original?: string; nuevo?: string } = {};
@@ -63,7 +71,8 @@ export const TireComparator: React.FC = () => {
     setResult(null);
   };
 
-  const handleCompare = () => {
+  const handleCompare = (v: TireFormValues = values) => {
+    const values = v;
     try {
       const original = parseTireByCategory(category, values.originalSize);
       const nuevo = parseTireByCategory(category, values.nuevoSize);
@@ -93,12 +102,20 @@ export const TireComparator: React.FC = () => {
     }
   };
 
+  // Desde la lista de alternativas: pone la medida como nueva y compara
+  const compararAlternativa = (medida: string) => {
+    const next = { ...values, nuevoSize: medida, nuevoLI: '', nuevoSR: '' };
+    setValues(next);
+    handleCompare(next);
+    setTimeout(() => resultadoRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  };
+
   return (
     <div className="space-y-6">
       <TireInputForm
         values={values}
         onChange={handleChange}
-        onCompare={handleCompare}
+        onCompare={() => handleCompare()}
         canCompare={canCompare}
         errors={errors}
         category={category}
@@ -106,6 +123,7 @@ export const TireComparator: React.FC = () => {
         extras={extras}
         onExtrasChange={handleExtrasChange}
       />
+      <div ref={resultadoRef} className="scroll-mt-4">
       {result && (
         <TireResultPanel
           verdict={result.verdict}
@@ -118,6 +136,17 @@ export const TireComparator: React.FC = () => {
           recommendation={result.recommendation}
           category={result.category}
           extras={result.extras}
+        />
+      )}
+      </div>
+      {originalOk && admiteAlternativas(category) && (
+        <MedidasAlternativas
+          category={category}
+          original={originalOk}
+          liOriginal={Number.isFinite(parseInt(values.originalLI, 10)) ? parseInt(values.originalLI, 10) : undefined}
+          srOriginal={values.originalSR.trim() || undefined}
+          medidaElegida={result?.nuevoLabel}
+          onComparar={compararAlternativa}
         />
       )}
     </div>
