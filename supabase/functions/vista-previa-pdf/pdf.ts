@@ -13,6 +13,7 @@ export interface ConfigPdf {
   fragmentos?: boolean;                  // celdas partidas en varios renglones
   titulo_inicial: string;
   reglas?: [string, string][];           // título del PDF (regex) -> sección
+  seccion_por_pagina?: Record<string, string>; // página donde empieza otra lista sin título propio -> sección
   marca_fija?: string;
   marcas?: [string, string][];           // regex sobre el producto -> marca
   por_seccion?: Record<string, { columnas?: Record<string, number>; marca?: string; prefijo?: string }>; // columnas, marca o texto al inicio de la descripción propios de una sección
@@ -70,6 +71,8 @@ export function grillaDePdf(paginas: Texto[][], cfg: ConfigPdf): { grid: any[][]
   const vistos = new Set<string>();
 
   for (let p = 0; p < paginas.length; p++) {
+    const porPagina = cfg.seccion_por_pagina?.[String(p + 1)];
+    if (porPagina && porPagina !== seccion) { seccion = porPagina; cols = ordenar(cfg.por_seccion?.[seccion]?.columnas ?? cfg.columnas); grid.push([seccion]); }
     const filas = renglones(paginas[p]);
     const conPrecio = filas.map((f) => f.some((i) => PRECIO.test(i.t.trim())));
     // Celdas partidas: renglones sin precio alineados al inicio de una columna van al artículo más cercano.
