@@ -130,7 +130,7 @@ export function SelectorMarca({
               <CommandItem key={m.marca} value={m.marca} onSelect={() => elegir(m.marca)}>
                 <Check className={cn('mr-2 h-4 w-4', valor === m.marca ? 'opacity-100' : 'opacity-0')} />
                 <span className="flex-1">{m.marca}</span>
-                <span className="text-xs text-muted-foreground">
+                <span className="text-sm text-muted-foreground">
                   {m.proveedores} {m.proveedores === 1 ? 'proveedor' : 'proveedores'}
                 </span>
               </CommandItem>
@@ -148,13 +148,13 @@ export function DetallePrecio({ f }: { f: FilaComparacion }) {
     <div className="space-y-2 text-sm">
       <div>
         <p className="font-semibold">{f.proveedor}</p>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           {f.marca ? `${f.marca} · ` : ''}
           {f.descripcion || f.medida}
         </p>
-        {f.codigo && <p className="text-xs text-muted-foreground">Código {f.codigo}</p>}
+        {f.codigo && <p className="text-sm text-muted-foreground">Código {f.codigo}</p>}
       </div>
-      <dl className="grid grid-cols-[auto,1fr] gap-x-3 gap-y-1 text-xs">
+      <dl className="grid grid-cols-[auto,1fr] gap-x-3 gap-y-1 text-sm">
         <dt className="text-muted-foreground">Precio de lista</dt>
         <dd className="text-right tabular-nums">
           {f.moneda === 'USD' && f.cotizacion && f.precio_ars !== f.precio_lista
@@ -174,18 +174,18 @@ export function DetallePrecio({ f }: { f: FilaComparacion }) {
         <dt className="text-muted-foreground">Lista del</dt>
         <dd className="text-right">{fecha(f.lista_fecha)}</dd>
       </dl>
-      {f.detalle_descuento && <p className="rounded-md bg-muted px-2 py-1.5 text-xs">{f.detalle_descuento}</p>}
+      {f.detalle_descuento && <p className="rounded-md bg-muted px-2 py-1.5 text-sm">{f.detalle_descuento}</p>}
       {(f.condiciones ?? []).length > 0 && (
         <ul className="space-y-1">
           {(f.condiciones ?? []).map((c) => (
-            <li key={c} className="rounded-md bg-success/10 px-2 py-1 text-xs">
+            <li key={c} className="rounded-md bg-success/10 px-2 py-1 text-sm">
               Además: {c}
             </li>
           ))}
         </ul>
       )}
       {avisos.length > 0 && (
-        <ul className="space-y-1 text-xs text-warning">
+        <ul className="space-y-1 text-sm text-warning">
           {avisos.map((a) => (
             <li key={a} className="flex gap-1.5">
               <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
@@ -235,7 +235,7 @@ export function CeldaPrecio({
             )}
             {f.precio_neto != null ? formatCurrency(f.precio_neto) : 'sin precio'}
           </span>
-          {textoChico && <span className="block text-[11px] font-normal text-muted-foreground">{textoChico}</span>}
+          {textoChico && <span className="block text-sm font-normal text-muted-foreground">{textoChico}</span>}
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-80" align="end">

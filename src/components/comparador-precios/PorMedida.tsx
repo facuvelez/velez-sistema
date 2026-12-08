@@ -257,22 +257,22 @@ export default function PorMedida() {
                           <p className="font-semibold leading-tight">
                             {o.marca} <span className="font-normal uppercase text-muted-foreground">{o.modelo}</span>
                           </p>
-                          <p className="text-xs text-muted-foreground">{o.mejor.descripcion}</p>
+                          <p className="text-sm text-muted-foreground">{o.mejor.descripcion}</p>
                         </div>
                         <div className="flex flex-wrap gap-1.5">
                           {o.carga != null && (
-                            <Badge variant="outline" className="font-normal">
+                            <Badge variant="outline" className="text-sm font-normal">
                               Carga {textoCarga(o.carga)}
                             </Badge>
                           )}
                           {o.velocidad && (
-                            <Badge variant="outline" className="font-normal">
+                            <Badge variant="outline" className="text-sm font-normal">
                               Vel. {o.velocidad}
                               {KMH[o.velocidad] ? ` (${KMH[o.velocidad]} km/h)` : ''}
                             </Badge>
                           )}
                           {o.atributos.map((a) => (
-                            <Badge key={a} variant="secondary" className="font-normal">
+                            <Badge key={a} variant="secondary" className="text-sm font-normal">
                               {a}
                             </Badge>
                           ))}
@@ -280,7 +280,7 @@ export default function PorMedida() {
                             <Badge
                               key={d.texto}
                               className={cn(
-                                'gap-1 font-normal',
+                                'gap-1 text-sm font-normal',
                                 d.tono === 'bueno' && 'border-transparent bg-success/15 text-success hover:bg-success/15',
                                 d.tono === 'malo' && 'border-transparent bg-warning/15 text-warning hover:bg-warning/15',
                               )}
@@ -309,7 +309,7 @@ export default function PorMedida() {
                               f={f}
                               destacado={false}
                               nota={`${f.proveedor} · ${fecha(f.lista_fecha)}`}
-                              className="w-auto border text-xs font-normal"
+                              className="w-auto border text-sm font-normal"
                             />
                           ))}
                         </div>

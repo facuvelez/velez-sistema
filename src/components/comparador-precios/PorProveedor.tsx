@@ -227,7 +227,7 @@ export default function PorProveedor() {
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <p className="font-display text-lg font-semibold leading-tight">{prov}</p>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-sm text-muted-foreground">
                           {filasPorProveedor.get(prov) ?? 0} productos · lista del {fecha(listaProveedor.get(prov) ?? null)}
                         </p>
                       </div>
@@ -236,26 +236,26 @@ export default function PorProveedor() {
                           {gana > 0 && <Trophy className="h-4 w-4 text-brand" />}
                           {gana}
                         </p>
-                        <p className="text-[11px] text-muted-foreground">más barato</p>
+                        <p className="text-sm text-muted-foreground">más barato</p>
                       </div>
                     </div>
 
                     <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Descuento aplicado</p>
+                      <p className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Descuento aplicado</p>
                       {desc.map((d) => (
                         <div key={d.titulo + d.nota} className="mt-0.5">
                           <p className="text-sm font-semibold">{d.titulo}</p>
-                          {d.nota && <p className="text-xs text-muted-foreground">Nota: “{d.nota}”</p>}
+                          {d.nota && <p className="text-sm text-muted-foreground">Nota: “{d.nota}”</p>}
                         </div>
                       ))}
                     </div>
 
                     {conds.length > 0 && (
                       <div>
-                        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Además (no incluido en el precio)</p>
+                        <p className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Además (no incluido en el precio)</p>
                         <ul className="mt-1 space-y-1">
                           {conds.map((c) => (
-                            <li key={c} className="rounded-md bg-success/10 px-2 py-1 text-xs text-foreground">
+                            <li key={c} className="rounded-md bg-success/10 px-2 py-1 text-sm text-foreground">
                               {c}
                             </li>
                           ))}
@@ -266,7 +266,7 @@ export default function PorProveedor() {
                     {avisos.length > 0 && (
                       <ul className="space-y-1">
                         {avisos.map((a) => (
-                          <li key={a} className="flex gap-1.5 text-xs text-warning">
+                          <li key={a} className="flex gap-1.5 text-sm text-warning">
                             <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
                             <span>{a}</span>
                           </li>
@@ -297,7 +297,7 @@ export default function PorProveedor() {
                         {proveedores.map((p) => (
                           <TableHead key={p} className="min-w-[130px] text-right">
                             {p}
-                            <span className="block text-[11px] font-normal">lista del {fecha(listaProveedor.get(p) ?? null)}</span>
+                            <span className="block text-sm font-normal">lista del {fecha(listaProveedor.get(p) ?? null)}</span>
                           </TableHead>
                         ))}
                         <TableHead className="min-w-[110px] text-right">Ahorro</TableHead>
@@ -308,7 +308,7 @@ export default function PorProveedor() {
                         <TableRow key={p.grupo}>
                           <TableCell>
                             <p className="font-medium">{p.titulo}</p>
-                            {p.modelo && <p className="text-xs uppercase text-muted-foreground">{p.modelo}</p>}
+                            {p.modelo && <p className="text-sm uppercase text-muted-foreground">{p.modelo}</p>}
                           </TableCell>
                           {proveedores.map((prov) => (
                             <TableCell key={prov} className="p-1.5">

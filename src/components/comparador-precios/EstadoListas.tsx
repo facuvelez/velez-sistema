@@ -79,14 +79,14 @@ function TarjetaProveedor({ p }: { p: EstadoListaProveedor }) {
                 'Todavía no se cargó ninguna lista'
               )}
             </p>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               {p.frecuencia_dias
                 ? `Suele mandar lista cada ~${p.frecuencia_dias} días · se considera atrasada a los ${p.limite_dias}`
                 : `Sin historial suficiente para saber cada cuánto manda · se considera atrasada a los ${p.limite_dias} días`}
               {p.items > 0 && ` · ${p.items.toLocaleString('es-AR')} productos en el comparador`}
             </p>
           </div>
-          <Badge variant="outline" className={cn('shrink-0', e.clase)}>
+          <Badge variant="outline" className={cn('shrink-0 text-sm', e.clase)}>
             {e.titulo}
           </Badge>
         </div>
@@ -104,18 +104,18 @@ function TarjetaProveedor({ p }: { p: EstadoListaProveedor }) {
 
         {viejas.length > 0 && !(todasViejas && p.marcas.length > 12) && (
           <div>
-            <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            <p className="mb-1 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
               {todasViejas ? 'Marcas' : `Marcas con lista vieja (${viejas.length} de ${p.marcas.length})`}
             </p>
             <div className="flex flex-wrap gap-1.5">
               {mostrar.map((m) => (
-                <Badge key={m.marca + m.categoria} variant="outline" className="font-normal">
+                <Badge key={m.marca + m.categoria} variant="outline" className="text-sm font-normal">
                   {m.marca}
                   {m.categoria && m.categoria !== 'Neumáticos' ? ` · ${m.categoria}` : ''} · {hace(m.dias)}
                 </Badge>
               ))}
               {viejas.length > mostrar.length && (
-                <button type="button" className="text-xs text-muted-foreground underline" onClick={() => setVerTodas(true)}>
+                <button type="button" className="text-sm text-muted-foreground underline" onClick={() => setVerTodas(true)}>
                   y {viejas.length - mostrar.length} más
                 </button>
               )}
@@ -123,7 +123,7 @@ function TarjetaProveedor({ p }: { p: EstadoListaProveedor }) {
           </div>
         )}
         {todasViejas && p.marcas.length > 12 && (
-          <p className="text-xs text-muted-foreground">Las {p.marcas.length} marcas de este proveedor tienen la lista vieja.</p>
+          <p className="text-sm text-muted-foreground">Las {p.marcas.length} marcas de este proveedor tienen la lista vieja.</p>
         )}
 
         {p.estado !== 'al_dia' && (p.telefono || p.email) && (
@@ -274,7 +274,7 @@ export default function EstadoListas() {
           Solo a los que hay que pedirles lista
         </Label>
         {!soloPedir && cuenta('sin_lista') > 0 && (
-          <span className="text-xs text-muted-foreground">· {cuenta('sin_lista')} proveedores nunca cargaron lista (van al final)</span>
+          <span className="text-sm text-muted-foreground">· {cuenta('sin_lista')} proveedores nunca cargaron lista (van al final)</span>
         )}
       </div>
 
