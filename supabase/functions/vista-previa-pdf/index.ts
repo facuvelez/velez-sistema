@@ -3,7 +3,7 @@
 // sin modo: diagnóstico, muestra qué leería con la plantilla guardada.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
 import { getDocumentProxy } from 'npm:unpdf@0.12.1';
-import { grillaDePdf } from './pdf.ts';
+import { grillaDePdf, renglones } from './pdf.ts';
 
 const SECRET = Deno.env.get('N8N_WEBHOOK_SECRET')!;
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { 'Content-Type': 'application/json' } });
@@ -16,6 +16,25 @@ Deno.serve(async (req) => {
     const b = await req.json();
     filename = String(b?.filename ?? '');
     const grilla = b?.modo === 'grilla';
+    // inspeccionar: texto crudo con la posición x de cada celda, para armar una plantilla nueva
+    if (b?.inspeccionar && !grilla) {
+      const bin = Uint8Array.from(atob(String(b?.base64 ?? '')), (c) => c.charCodeAt(0));
+      const pdf = await getDocumentProxy(bin);
+      const porPag = Math.min(Number(b?.filas) || 25, 80);
+      const out: string[] = []; const titulos = new Set<string>();
+      // hoja "3,5": mostrar esas páginas en vez de las dos primeras
+      const elegidas = /^\d+(,\d+)*$/.test(String(b?.hoja ?? '')) ? String(b.hoja).split(',').map(Number) : [1, 2];
+      for (let p = 1; p <= Math.min(pdf.numPages, 80); p++) {
+        const tc = await (await pdf.getPage(p)).getTextContent();
+        const rs = renglones((tc.items as any[]).map((i) => ({ x: Math.round(i.transform[4]), y: i.transform[5], t: String(i.str ?? '').trim() })).filter((i) => i.t));
+        rs.forEach((r, n) => {
+          const txt = r.map((t) => `${t.x}:${t.t}`).join(' | ');
+          if (elegidas.includes(p) && n < porPag) out.push(`p${p} ${txt}`);
+          else if (!r.some((t) => /\d{1,3}(?:[.,]\d{3})+|\$\s*\d/.test(t.t)) && titulos.size < 60) titulos.add(`p${p} ${txt}`);
+        });
+      }
+      return json({ status: 'vista', filename, hojas: [{ hoja: 'crudo', filas: [...out, ...titulos] }], todas_las_hojas: [`${pdf.numPages} páginas`] });
+    }
     let cfg = grilla ? b?.config : null;
     if (!cfg) {
       const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });

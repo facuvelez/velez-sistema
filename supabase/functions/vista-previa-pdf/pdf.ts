@@ -45,6 +45,15 @@ export function medidaDe(s: string): string | null {
   return t.includes('(') ? t.split('(')[0].trim() || null : null;
 }
 
+// Medida en forma estándar: "(23.1R-26)" = 23.1R26, "7,50R/16" = 7,50R16, "295/80/22,5" = 295/80R22,5
+export function limpiarMedida(s: string | null): string | null {
+  if (!s) return s;
+  let t = s.trim().replace(/^\((.*)\)$/, '$1').trim();
+  t = t.replace(/(\d)\s*R\s*[-\/]\s*(\d)/i, '$1R$2');
+  t = t.replace(/^(\d{3})\s*\/\s*(\d{2})\s*\/\s*(\d{2}(?:[.,]5)?)(?![\d])/, '$1/$2R$3');
+  return t;
+}
+
 export function grillaDePdf(paginas: Texto[][], cfg: ConfigPdf): { grid: any[][]; avisos: string[]; error?: string; descartados: string[] } {
   const grid: any[][] = [[]];
   const avisos: string[] = []; const descartados: string[] = [];
@@ -95,7 +104,8 @@ export function grillaDePdf(paginas: Texto[][], cfg: ConfigPdf): { grid: any[][]
       }
       if (reDesc?.test(texto)) { descartados.push(texto.slice(0, 90)); continue; }
       const precios = f.filter((t) => PRECIO.test(t.t.trim()));
-      const precio = parsePrecio(precios[precios.length - 1].t);
+      // El último precio mayor a cero (algunas listas tienen una columna extra con "$ 0" al final)
+      const precio = parsePrecio([...precios].reverse().find((t) => parsePrecio(t.t) > 0)?.t ?? precios[precios.length - 1].t);
       const antes = [...f.filter((t) => t.x < precios[0].x && !/^(\$|USD)$/.test(t.t.trim())), ...(pegados.get(i) ?? [])];
       let codigo = '', medida: string | null = null, desc = '', marca = cfg.marca_fija ?? '';
       if (cfg.modo === 'michelin') {
@@ -113,7 +123,7 @@ export function grillaDePdf(paginas: Texto[][], cfg: ConfigPdf): { grid: any[][]
         codigo = val('codigo').replace(/ /g, ''); marca = val('marca') || marca;
         desc = [val('descripcion'), val('extra')].filter(Boolean).join(' ');
         if (cfg.quitar) desc = desc.replace(new RegExp(cfg.quitar, 'i'), '').trim();
-        medida = cols.some(([k]) => k === 'medida') ? val('medida') : medidaDe(desc);
+        medida = limpiarMedida(cols.some(([k]) => k === 'medida') ? val('medida') : medidaDe(desc.replace(/^(\d{3}\/\d{2})\/(\d)/, '$1R$2').replace(/(\d)R\/(\d)/i, '$1R$2')));
       }
       const m = marcas.find(([re]) => re.test(`${medida} ${desc}`)); if (m) marca = m[1]; else marca = marca || (cfg.por_seccion?.[seccion]?.marca ?? '');
       if (!codigo && !desc && !medida) { descartados.push(texto.slice(0, 90)); continue; }
