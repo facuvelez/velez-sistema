@@ -16,12 +16,18 @@ export function getRecommendation(
   load: Load
 ): Recommendation {
   if (vehicleType === 'auto') {
+    const xl = load === 'pesada' ? 'Con carga pesada, elegir versión reforzada (XL) con índice de carga igual o mayor al original.' : undefined;
     if (usage === 'ciudad') {
-      return { type: 'Touring / HP', reason: 'Auto de uso urbano: priorizá confort, bajo ruido y duración kilométrica.' };
+      return { type: 'Touring', reason: 'Auto de uso urbano: priorizar confort, bajo ruido y duración kilométrica.', alert: xl };
     }
-    if (usage === 'ruta' || usage === 'mixto') {
-      return { type: 'HP (High Performance)', reason: 'Uso mixto o ruta: mejor agarre en seco/mojado y estabilidad a alta velocidad.' };
+    if (usage === 'ruta') {
+      return { type: 'Touring / HP', reason: 'Mucha ruta: estabilidad a alta velocidad y buen frenado en mojado. HP si el auto es potente.', alert: xl };
     }
+    return {
+      type: 'Touring de perfil alto',
+      reason: 'Caminos de tierra o ripio: perfil alto y flanco resistente para proteger cubierta y llanta de piedras y pozos.',
+      alert: 'Un auto no está pensado para off-road: evitar perfiles bajos y medidas más anchas que la original.',
+    };
   }
 
   if (vehicleType === 'suv-deportivo') {

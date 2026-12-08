@@ -185,25 +185,31 @@ export const TireResultPanel: React.FC<Props> = ({
             {dir === 'reads-less' && (
               <>
                 <p>
-                  El neumático nuevo es <strong>más grande</strong> → el velocímetro va a marcar{' '}
-                  <strong>menos</strong> de lo que realmente vas.
+                  El neumático nuevo es <strong>más grande</strong>: el velocímetro va a marcar{' '}
+                  <strong>menos</strong> de la velocidad real.
                 </p>
                 <p>
                   A <strong>100 km/h reales</strong>, el tablero mostrará <strong>~{velMarcada} km/h</strong>.
                 </p>
-                <p className="flex items-start gap-2 text-amber-700 dark:text-amber-500 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 rounded-md p-3 mt-2">
-                  <AlertTriangle className="h-4 w-4 mt-0.5 flex-shrink-0" />
-                  <span>
-                    Estás yendo <strong>más rápido</strong> de lo que creés — tenelo en cuenta en ruta y en zonas con control de velocidad.
-                  </span>
-                </p>
+                {drift > 2 ? (
+                  <p className="flex items-start gap-2 text-amber-700 dark:text-amber-500 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 rounded-md p-3 mt-2">
+                    <AlertTriangle className="h-4 w-4 mt-0.5 flex-shrink-0" />
+                    <span>
+                      Se va <strong>más rápido</strong> de lo que marca el tablero: tenerlo en cuenta en ruta y con controles de velocidad.
+                    </span>
+                  </p>
+                ) : (
+                  <p className="text-muted-foreground">
+                    Diferencia chica: como los velocímetros de fábrica suelen marcar un poco de más, la lectura puede quedar incluso más cerca de la real.
+                  </p>
+                )}
               </>
             )}
             {dir === 'reads-more' && (
               <>
                 <p>
-                  El neumático nuevo es <strong>más chico</strong> → el velocímetro va a marcar{' '}
-                  <strong>más</strong> de lo que realmente vas.
+                  El neumático nuevo es <strong>más chico</strong>: el velocímetro va a marcar{' '}
+                  <strong>más</strong> de la velocidad real.
                 </p>
                 <p>
                   A <strong>100 km/h reales</strong>, el tablero mostrará <strong>~{velMarcada} km/h</strong>.

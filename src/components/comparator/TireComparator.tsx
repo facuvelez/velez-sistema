@@ -2,8 +2,9 @@ import React, { useMemo, useRef, useState } from 'react';
 import { TireInputForm, type TireFormValues } from './TireInputForm';
 import { TireResultPanel } from './TireResultPanel';
 import { MedidasAlternativas } from './MedidasAlternativas';
+import { ConsejosAsesoramiento, InformeCliente } from './AsesoramientoCliente';
 import { admiteAlternativas } from '@/utils/tireAlternativas';
-import { type VerdictResult } from '@/utils/tireCalculator';
+import { type TireSize, type VerdictResult } from '@/utils/tireCalculator';
 import { getRecommendation, type Recommendation } from '@/utils/tireRecommendation';
 import {
   parseTireByCategory, calcVerdictExtended,
@@ -27,6 +28,8 @@ interface ResultState {
   nuevoSR?: string;
   category: TireCategory;
   extras: TechExtras;
+  original: TireSize;
+  nuevo: TireSize;
 }
 
 export const TireComparator: React.FC = () => {
@@ -96,6 +99,7 @@ export const TireComparator: React.FC = () => {
         originalSR: values.originalSR || undefined,
         nuevoSR: values.nuevoSR || undefined,
         category, extras: { ...extras },
+        original, nuevo,
       });
     } catch {
       // errores ya reflejados en el form
@@ -137,6 +141,12 @@ export const TireComparator: React.FC = () => {
           category={result.category}
           extras={result.extras}
         />
+      )}
+      {result && (
+        <div className="space-y-4 mt-4">
+          <ConsejosAsesoramiento datos={result} />
+          <InformeCliente datos={result} />
+        </div>
       )}
       </div>
       {originalOk && admiteAlternativas(category) && (
