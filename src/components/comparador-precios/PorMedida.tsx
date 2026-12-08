@@ -132,7 +132,9 @@ export default function PorMedida() {
   }
 
   const visibles = opciones.slice(0, pagina * POR_PAGINA);
-  const esperandoMedida = medida.replace(/\D/g, '').length < 4;
+  const esLlanta = categoria === 'Llantas';
+  // Una llanta se puede buscar solo por rodado ("17"); un neumático necesita la medida completa
+  const esperandoMedida = medida.replace(/\D/g, '').length < (esLlanta ? 2 : 4);
 
   return (
     <>
@@ -157,7 +159,7 @@ export default function PorMedida() {
                 <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                 <Input
                   id="medida-buscar"
-                  placeholder="Ej: 175/65 R14 · 18.4-38 · 90/90-18"
+                  placeholder={esLlanta ? 'Ej: 8.25 x 22.5 · 17 4x108 · 22.5 x 9 10 ag' : 'Ej: 175/65 R14 · 18.4-38 · 90/90-18'}
                   value={medidaInput}
                   onChange={(e) => {
                     setMedidaInput(e.target.value);
@@ -199,7 +201,7 @@ export default function PorMedida() {
       ) : opciones.length === 0 ? (
         <Card>
           <CardContent className="py-10 text-center text-sm text-muted-foreground">
-            No encontré {categoria.toLowerCase()} en la medida “{medida}”. Revisá cómo está escrita (por ejemplo 175/65 R14).
+            No encontré {categoria.toLowerCase()} en la medida “{medida}”. Revisá cómo está escrita (por ejemplo {esLlanta ? '8.25 x 22.5 o 17 4x108' : '175/65 R14'}).
           </CardContent>
         </Card>
       ) : (

@@ -15,7 +15,7 @@ export interface ConfigPdf {
   reglas?: [string, string][];           // título del PDF (regex) -> sección
   marca_fija?: string;
   marcas?: [string, string][];           // regex sobre el producto -> marca
-  por_seccion?: Record<string, { columnas?: Record<string, number>; marca?: string }>; // columnas o marca propias de una sección
+  por_seccion?: Record<string, { columnas?: Record<string, number>; marca?: string; prefijo?: string }>; // columnas, marca o texto al inicio de la descripción propios de una sección
   quitar?: string;                       // regex: texto que se saca de la descripción
   descartar?: string;                    // regex: renglones que no se cargan
   solo_ensayo?: boolean;                 // falta confirmar algo con el usuario: nunca guarda
@@ -127,6 +127,9 @@ export function grillaDePdf(paginas: Texto[][], cfg: ConfigPdf): { grid: any[][]
       }
       const m = marcas.find(([re]) => re.test(`${medida} ${desc}`)); if (m) marca = m[1]; else marca = marca || (cfg.por_seccion?.[seccion]?.marca ?? '');
       if (!codigo && !desc && !medida) { descartados.push(texto.slice(0, 90)); continue; }
+      // Dato que solo dice el título de la sección (ej. "LLANTA ARTILLERA"): va al inicio de la descripción
+      const prefijo = cfg.por_seccion?.[seccion]?.prefijo;
+      if (prefijo && !desc.toUpperCase().startsWith(prefijo.toUpperCase())) desc = `${prefijo} ${desc}`.trim();
       const k = [norm(codigo), norm(medida), norm(desc), precio].join('|');
       if (vistos.has(k)) continue;
       vistos.add(k);
