@@ -235,6 +235,27 @@ async function cargarPorPlantilla(sb: any, b: any) {
       hojasSinPlantilla = otras.filter((h) => P.pareceLista(gridDeHoja(wbOtras.Sheets[h])));
     } catch { /* si no se pueden leer, se ignoran */ }
   }
+  // [2026-12-09] Hojas de ofertas (ej. Monsa "🔥 Ofertas Activas"): se guardan aparte, tal cual, para que el bot
+  // pueda contestar "qué ofertas tiene X". No tocan los precios de lista.
+  const ofertasGuardadas: string[] = [];
+  const hojasOfertas = otras.filter((h) => /ofert|promo|liquidac/i.test(h));
+  if (hojasOfertas.length) {
+    try {
+      const wbOf = XLSX.read(bin, { type: 'array', sheets: hojasOfertas, sheetRows: 500 });
+      for (const h of hojasOfertas) {
+        const crudas: any[][] = XLSX.utils.sheet_to_json(wbOf.Sheets[h], { header: 1, raw: false, blankrows: false, defval: '' });
+        const filas = crudas.map((r) => (r || []).map((c) => String(c ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean)).filter((r) => r.length).slice(0, 400);
+        if (!filas.length) continue;
+        hojasSinPlantilla = hojasSinPlantilla.filter((x) => x !== h);
+        const cantidad = filas.filter((r) => r.some((c) => P.parsePrecio(c) >= 100)).length;
+        if (dry) { ofertasGuardadas.push(`${h}: ${cantidad} filas con precio (ensayo, no se guardó)`); continue; }
+        const texto = filas.map((r) => r.join(' | ')).join('\n');
+        const { data: vig } = await sb.rpc('oferta_vigencia_texto', { p_texto: texto, p_archivo: filename + ' ' + textoExtra });
+        const { error } = await sb.from('proveedor_ofertas').insert({ supplier_id, archivo: filename, hoja: h, filas, cantidad, vigente_hasta: vig ?? null, log_id: log_id || null });
+        ofertasGuardadas.push(error ? `${h}: no se pudo guardar (${error.message})` : `${h}: ${cantidad} filas con precio` + (vig ? `, vigentes hasta ${vig}` : ''));
+      }
+    } catch (e) { ofertasGuardadas.push('no se pudo leer la hoja de ofertas: ' + (e as Error).message); }
+  }
 
   // Última lista cargada por marca (para desempatar marcas repetidas en varias categorías por el nombre de la hoja).
   const ids = (marcas ?? []).map((m: any) => m.id);
@@ -262,6 +283,7 @@ async function cargarPorPlantilla(sb: any, b: any) {
   const porMarca = new Map<string, { brand: string; category: string | null; hoja: string; items: P.Item[]; sinStock: number }>();
   const avisos: string[] = [];
   if (hojasSinPlantilla.length) avisos.push('hojas con precios sin plantilla (no se cargaron): ' + hojasSinPlantilla.join(', '));
+  if (ofertasGuardadas.length) avisos.push('ofertas guardadas para el bot: ' + ofertasGuardadas.join('; '));
   const agregar =(m: { id: string; brand: string; category: string | null }, hoja: string, items: P.Item[], sinStock: number) => {
     if (!porMarca.has(m.id)) porMarca.set(m.id, { brand: m.brand, category: m.category, hoja, items: [], sinStock: 0 });
     const x = porMarca.get(m.id)!; x.items.push(...items); x.sinStock += sinStock;
