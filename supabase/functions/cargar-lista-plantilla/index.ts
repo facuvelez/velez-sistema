@@ -74,7 +74,60 @@ async function leerPdf(filename: string, base64: string, config: unknown): Promi
   return r;
 }
 
+// [2026-12-09] Ofertas de proveedores para el bot ("qué ofertas tiene X"). Se guardan tal cual vienen (filas de texto),
+// una fila de proveedor_ofertas por hoja. No tocan los precios de lista.
+const esHojaOferta = (h: string) => /ofert|promo|liquidac/i.test(h);
+const esArchivoOferta = (f: string) => /ofert|promo|liquidac/i.test(f);
+async function guardarOfertas(sb: any, o: { bin: Uint8Array; hojas: string[]; supplier_id: string; filename: string; textoExtra: string; log_id: string; dry: boolean }): Promise<string[]> {
+  const out: string[] = [];
+  if (!o.hojas.length) return out;
+  try {
+    const wbOf = XLSX.read(o.bin, { type: 'array', sheets: o.hojas, sheetRows: 500 });
+    const leidas: { h: string; filas: string[][]; cantidad: number }[] = [];
+    for (const h of o.hojas) {
+      const crudas: any[][] = XLSX.utils.sheet_to_json(wbOf.Sheets[h], { header: 1, raw: false, blankrows: false, defval: '' });
+      const filas = crudas.map((r) => (r || []).map((c) => String(c ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean)).filter((r) => r.length).slice(0, 400);
+      if (!filas.length) continue;
+      leidas.push({ h, filas, cantidad: filas.filter((r) => r.some((c) => P.parsePrecio(c) >= 100)).length });
+    }
+    if (!leidas.length) return out;
+    const texto = leidas.map((x) => x.filas.map((r) => r.join(' | ')).join('\n')).join('\n');
+    const { data: vig } = await sb.rpc('oferta_vigencia_texto', { p_texto: texto, p_archivo: o.filename + ' ' + o.textoExtra });
+    for (const x of leidas) {
+      if (o.dry) { out.push(`${x.h}: ${x.cantidad} filas con precio (ensayo, no se guardó)`); continue; }
+      const { error } = await sb.from('proveedor_ofertas').insert({ supplier_id: o.supplier_id, archivo: o.filename, hoja: x.h, filas: x.filas, cantidad: x.cantidad, vigente_hasta: vig ?? null, log_id: o.log_id || null });
+      out.push(error ? `${x.h}: no se pudo guardar (${error.message})` : `${x.h}: ${x.cantidad} filas con precio`);
+    }
+    if (vig) out.push(`vigentes hasta ${vig}`);
+  } catch (e) { out.push('no se pudieron leer las ofertas: ' + (e as Error).message); }
+  return out;
+}
+
+// Archivo que es SOLO de ofertas (ej. Neumasur "Oferta Noviembre (vence 20-11 18 hs.).xlsx") y no coincide con ninguna
+// plantilla de lista: se guardan todas sus hojas como ofertas en vez de dejarlo para revisar.
 async function cargarPorPlantilla(sb: any, b: any) {
+  const r: any = await cargarPorPlantillaBase(sb, b);
+  const filename = String(b?.filename ?? '');
+  if (r?.status !== 'necesita_ia' || !esArchivoOferta(filename) || /\.pdf$/i.test(filename) || !b?.base64) return r;
+  let supplier_id: string | null = b?.supplier_id ? String(b.supplier_id) : null;
+  const log_id = String(b?.log_id ?? '');
+  if (!supplier_id && log_id) {
+    const { data: log } = await sb.from('ingesta_listas_log').select('supplier_id').eq('id', log_id).single();
+    supplier_id = log?.supplier_id ?? null;
+  }
+  if (!supplier_id) return r;
+  let bin: Uint8Array; let hojas: string[];
+  try { bin = b.bin instanceof Uint8Array ? b.bin : base64ABytes(String(b.base64)); hojas = XLSX.read(bin, { type: 'array', bookSheets: true }).SheetNames; }
+  catch { return r; }
+  const dry = !!b?.dry_run;
+  const guardadas = await guardarOfertas(sb, { bin, hojas, supplier_id, filename, textoExtra: String(b?.texto_extra ?? ''), log_id, dry });
+  if (!guardadas.some((g) => /filas con precio/.test(g))) return r;
+  const resumen = 'Archivo de ofertas (no es lista de precios): ofertas guardadas para el bot: ' + guardadas.join('; ');
+  if (log_id && !dry) await sb.from('ingesta_listas_log').update({ precios_estado: 'ofertas_guardadas', precios_resultado: resumen, precios_at: new Date().toISOString() }).eq('id', log_id);
+  return { status: 'ok', modo: 'ofertas', dry_run: dry, avisos: guardadas, resumen, resultados: [] };
+}
+
+async function cargarPorPlantillaBase(sb: any, b: any) {
   const log_id = String(b?.log_id ?? '');
   const filename = String(b?.filename ?? '');
   const dry = !!b?.dry_run;
@@ -121,7 +174,17 @@ async function cargarPorPlantilla(sb: any, b: any) {
       let wbS: any;
       try { wbS = XLSX.read(bin, { type: 'array', dense: true, cellFormula: false, cellStyles: false, cellHTML: false, cellText: false, cellNF: false, cellDates: false, sheets: [hoja] }); }
       catch (e) { return necesitaIA('no se pudo leer el Excel: ' + (e as Error).message); }
-      return await S.cargarPorSecciones(sb, { cfg, hoja, grid: gridDeHoja(wbS.Sheets[hoja]), filename, log_id, dry, source, forzar: b?.forzar_precios === true });
+      const res: any = await S.cargarPorSecciones(sb, { cfg, hoja, grid: gridDeHoja(wbS.Sheets[hoja]), filename, log_id, dry, source, forzar: b?.forzar_precios === true });
+      // [2026-12-09] Hojas de ofertas en el mismo archivo (ej. Neumat "OFERTA REPUESTOS"): solo si la lista se cargó bien.
+      if (res?.status === 'ok') {
+        const of = await guardarOfertas(sb, { bin, hojas: hojas.filter((h) => h !== hoja && esHojaOferta(h)), supplier_id, filename, textoExtra, log_id, dry });
+        if (of.length) {
+          res.avisos = [...(res.avisos ?? []), 'ofertas guardadas para el bot: ' + of.join('; ')];
+          if (res.resumen) res.resumen += '; ofertas guardadas para el bot: ' + of.join('; ');
+          if (log_id && !dry && res.resumen) await sb.from('ingesta_listas_log').update({ precios_resultado: res.resumen }).eq('id', log_id);
+        }
+      }
+      return res;
     }
   }
 
@@ -235,27 +298,10 @@ async function cargarPorPlantilla(sb: any, b: any) {
       hojasSinPlantilla = otras.filter((h) => P.pareceLista(gridDeHoja(wbOtras.Sheets[h])));
     } catch { /* si no se pueden leer, se ignoran */ }
   }
-  // [2026-12-09] Hojas de ofertas (ej. Monsa "🔥 Ofertas Activas"): se guardan aparte, tal cual, para que el bot
-  // pueda contestar "qué ofertas tiene X". No tocan los precios de lista.
-  const ofertasGuardadas: string[] = [];
-  const hojasOfertas = otras.filter((h) => /ofert|promo|liquidac/i.test(h));
-  if (hojasOfertas.length) {
-    try {
-      const wbOf = XLSX.read(bin, { type: 'array', sheets: hojasOfertas, sheetRows: 500 });
-      for (const h of hojasOfertas) {
-        const crudas: any[][] = XLSX.utils.sheet_to_json(wbOf.Sheets[h], { header: 1, raw: false, blankrows: false, defval: '' });
-        const filas = crudas.map((r) => (r || []).map((c) => String(c ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean)).filter((r) => r.length).slice(0, 400);
-        if (!filas.length) continue;
-        hojasSinPlantilla = hojasSinPlantilla.filter((x) => x !== h);
-        const cantidad = filas.filter((r) => r.some((c) => P.parsePrecio(c) >= 100)).length;
-        if (dry) { ofertasGuardadas.push(`${h}: ${cantidad} filas con precio (ensayo, no se guardó)`); continue; }
-        const texto = filas.map((r) => r.join(' | ')).join('\n');
-        const { data: vig } = await sb.rpc('oferta_vigencia_texto', { p_texto: texto, p_archivo: filename + ' ' + textoExtra });
-        const { error } = await sb.from('proveedor_ofertas').insert({ supplier_id, archivo: filename, hoja: h, filas, cantidad, vigente_hasta: vig ?? null, log_id: log_id || null });
-        ofertasGuardadas.push(error ? `${h}: no se pudo guardar (${error.message})` : `${h}: ${cantidad} filas con precio` + (vig ? `, vigentes hasta ${vig}` : ''));
-      }
-    } catch (e) { ofertasGuardadas.push('no se pudo leer la hoja de ofertas: ' + (e as Error).message); }
-  }
+  // [2026-12-09] Hojas de ofertas (ej. Monsa "🔥 Ofertas Activas"): se guardan aparte para el bot.
+  const hojasOfertas = otras.filter(esHojaOferta);
+  const ofertasGuardadas = await guardarOfertas(sb, { bin, hojas: hojasOfertas, supplier_id, filename, textoExtra, log_id, dry });
+  hojasSinPlantilla = hojasSinPlantilla.filter((x) => !hojasOfertas.includes(x));
 
   // Última lista cargada por marca (para desempatar marcas repetidas en varias categorías por el nombre de la hoja).
   const ids = (marcas ?? []).map((m: any) => m.id);
