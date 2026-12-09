@@ -46,7 +46,7 @@ export default function PorProveedor() {
   const [marca, setMarca] = useState<string | null>(null);
   const [tipo, setTipo] = useState<TipoVehiculo | 'todos'>('todos');
   const [buscarInput, setBuscarInput] = useState('');
-  const [soloComparables, setSoloComparables] = useState(true);
+  const [soloComparables, setSoloComparables] = useState(false);
   const [pagina, setPagina] = useState(1);
   const buscar = useDebounced(buscarInput);
 
