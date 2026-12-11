@@ -206,6 +206,12 @@ async function cargarPorPlantillaBase(sb: any, b: any) {
     const prev = vigentes.get(k);
     if (!prev || fecha(p) > fecha(prev)) vigentes.set(k, { ...p, hoja });
   }
+  // [2026-12-11] Libro de una sola hoja: si alguna plantilla coincide por el nombre de la hoja, no se usan las que entraron
+  // solo por "una hoja + la marca en el nombre del archivo" (ej. Calzetta: la plantilla de moto "Reventa" en la lista de auto).
+  if (hojas.length === 1) {
+    const porNombre = (v: any) => !!v.sheet_name_hint && (P.norm(v.sheet_name_hint) === P.norm(v.hoja) || P.normHoja(v.sheet_name_hint) === P.normHoja(v.hoja));
+    if ([...vigentes.values()].some(porNombre)) for (const [k, v] of [...vigentes]) if (!porNombre(v)) vigentes.delete(k);
+  }
   // Dos plantillas de meses distintos ("Agosto 2026" y "Septiembre 2026") para la misma hoja nueva: no se adivina.
   for (const h of new Set([...vigentes.values()].map((v) => v.hoja))) {
     const deHoja = [...vigentes].filter(([, v]) => v.hoja === h && P.normHoja(v.sheet_name_hint) !== P.normHoja(h) && v.sheet_name_hint);
@@ -350,7 +356,15 @@ async function cargarPorPlantillaBase(sb: any, b: any) {
         column_descripcion: u.mapa(p0.column_descripcion), column_marca: u.mapa(p0.column_marca), column_stock: u.mapa(p0.column_stock) };
     }
     const desde = Math.max(0, g.header - 1 + corrido);
-    const { items, sinStock } = P.extraerItems(gr, p0, desde, Math.min(hastaFila(g.hoja, g.header) + corrido, gr.length - 1));
+    // [2026-12-11] Datos técnicos (vehículos, índices, origen...) ubicados por el título de su columna.
+    const cfgExtra = g.prefs.find((p) => p.columnas_extra && Object.keys(p.columnas_extra).length)?.columnas_extra;
+    let extras: Record<string, number[]> | undefined;
+    if (cfgExtra) {
+      extras = P.ubicarExtras(gr, cfgExtra, enc && b?.forzar_precios !== true ? enc.fila + corrido : g.header);
+      const faltan = Object.keys(cfgExtra).filter((k) => !extras![k]);
+      if (faltan.length) avisos.push(`hoja "${g.hoja}": no encontré las columnas de datos técnicos ${faltan.join(', ')}`);
+    }
+    const { items, sinStock } = P.extraerItems(gr, p0, desde, Math.min(hastaFila(g.hoja, g.header) + corrido, gr.length - 1), extras);
     if (items.length && (!enc || b?.forzar_precios === true)) {
       const e = P.aprenderEncabezados(gr, p0.column_precio, [p0.column_medida, p0.column_codigo, p0.column_descripcion, p0.column_marca, p0.column_stock], items[0].fila!);
       if (e) aprender.push({ ids: g.prefs.map((p) => p.id!), enc: e });

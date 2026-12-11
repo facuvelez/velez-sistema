@@ -19,13 +19,41 @@ export interface Plantilla {
   column_stock: string | null;
   stock_zero_text_values: string[] | null;
   encabezados?: Encabezados | null;
+  columnas_extra?: Extras | null;
+}
+
+// [2026-12-11] Datos técnicos extra de la lista, ubicados por TÍTULO de columna. Ej. Calzetta:
+// {"aplicacion": "EQUIPO ORIGINAL", "indice": ["IC", "IV"], "origen": "ORIGEN"}. Varias columnas se unen (IC 88 + IV H = "88 H").
+// "aplicacion" (vehículos / equipo original) va a su propio campo; el resto queda en ficha (indice, origen, posicion...).
+export type Extras = Record<string, string | string[]>;
+export function ubicarExtras(grid: Grid, extras: Extras, ref: number): Record<string, number[]> {
+  const out: Record<string, number[]> = {};
+  for (const [campo, t] of Object.entries(extras)) {
+    const titulos = (Array.isArray(t) ? t : [t]).map(tituloColumna).filter(Boolean);
+    let mejor: { d: number; cols: number[] } | null = null;
+    for (let r = Math.max(0, ref - 4); r <= Math.min(grid.length - 1, ref + 4); r++) {
+      const cols = titulos.map((x) => (grid[r] ?? []).findIndex((v: any) => tituloColumna(v) === x));
+      if (cols.length && cols.every((c) => c >= 0) && (!mejor || Math.abs(r - ref) < mejor.d)) mejor = { d: Math.abs(r - ref), cols };
+    }
+    if (mejor) out[campo] = mejor.cols;
+  }
+  return out;
+}
+function leerExtras(row: any[], cols: Record<string, number[]>): { aplicacion?: string; ficha?: Record<string, string> } {
+  const ficha: Record<string, string> = {}; let aplicacion: string | undefined;
+  for (const [campo, idx] of Object.entries(cols)) {
+    const v = idx.map((c) => String(row[c] ?? '').replace(/\s+/g, ' ').trim()).filter((x) => x && x !== '0' && x !== '-').join(campo === 'aplicacion' ? ' / ' : ' ');
+    if (!v) continue;
+    if (campo === 'aplicacion') aplicacion = v.slice(0, 500); else ficha[campo] = v.slice(0, 80);
+  }
+  return { ...(aplicacion ? { aplicacion } : {}), ...(Object.keys(ficha).length ? { ficha } : {}) };
 }
 
 // [2026-12-04] Títulos de las columnas usadas (se aprenden de la última carga buena). Si el proveedor corre, agrega o
 // cambia de lugar columnas, se ubican por su título; si el título del costo no aparece, la lista queda para revisar.
 export interface Encabezados { fila: number; cols: Record<string, { t: string; n: number; de: number }> }
 
-export interface Item { medida: string | null; codigo: string | null; descripcion: string | null; precio: number; stock: string | null; marca?: string | null; fila?: number }
+export interface Item { medida: string | null; codigo: string | null; descripcion: string | null; precio: number; stock: string | null; marca?: string | null; fila?: number; aplicacion?: string; ficha?: Record<string, string> }
 
 export const norm = (s: unknown) =>
   String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
@@ -102,7 +130,7 @@ export async function reemplazarLista(sb: any, brandId: string, nombre: string, 
   if (le) throw new Error('creando lista: ' + le.message);
   for (let i = 0; i < items.length; i += 1000) {
     const { error } = await sb.from('supplier_price_list_items').insert(items.slice(i, i + 1000).map((it) => ({
-      price_list_id: lista.id, medida: it.medida, codigo: it.codigo, descripcion: it.descripcion, precio: it.precio, stock: it.stock ?? null,
+      price_list_id: lista.id, medida: it.medida, codigo: it.codigo, descripcion: it.descripcion, precio: it.precio, stock: it.stock ?? null, aplicacion: it.aplicacion ?? null, ficha: it.ficha ?? null,
     })));
     if (error) {
       await borrarListas(sb, [lista.id]).catch(() => {});
@@ -154,7 +182,7 @@ export function parsePrecio(raw: unknown): number {
 const NO_STOCK = new Set(['0', 'SIN STOCK', 'SIN STOCK.', 'NO', 'NO HAY', 'AGOTADO', 'SIN DISPONIBILIDAD', 'NO DISPONIBLE', 'S/S', 'SS', '-', '—']);
 
 // Misma regla que el asistente: filas con precio válido; si hay columna de stock, se excluye lo "sin stock".
-export function extraerItems(grid: Grid, p: Plantilla, desde: number, hasta = grid.length - 1): { items: Item[]; sinStock: number } {
+export function extraerItems(grid: Grid, p: Plantilla, desde: number, hasta = grid.length - 1, extras?: Record<string, number[]>): { items: Item[]; sinStock: number } {
   const extraNoStock = new Set((p.stock_zero_text_values || []).map((v) => norm(v)).filter(Boolean));
   const items: Item[] = [];
   let sinStock = 0;
@@ -176,7 +204,7 @@ export function extraerItems(grid: Grid, p: Plantilla, desde: number, hasta = gr
       if (txt === '' || (!isNaN(num) && num <= 0) || NO_STOCK.has(up) || extraNoStock.has(up)) { sinStock++; continue; }
       stock = txt || null;
     }
-    items.push({ medida, codigo, descripcion, precio, stock, fila: i, ...(p.column_marca ? { marca: cellAt(row, p.column_marca) } : {}) });
+    items.push({ medida, codigo, descripcion, precio, stock, fila: i, ...(extras ? leerExtras(row, extras) : {}), ...(p.column_marca ? { marca: cellAt(row, p.column_marca) } : {}) });
   }
   return { items, sinStock };
 }
