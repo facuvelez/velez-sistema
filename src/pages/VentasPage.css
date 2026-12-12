@@ -520,3 +520,99 @@
 .sales-wholesalers-button {
   margin-top: 1rem;
 }
+
+.sales-chart {
+  width: 100%;
+  height: 15rem;
+}
+
+.sales-chart-tall {
+  height: 17rem;
+}
+
+.sales-chart-donut {
+  height: 13rem;
+}
+
+.sales-chart .recharts-text {
+  fill: var(--sales-muted);
+}
+
+.sales-chart .recharts-label-list .recharts-text {
+  fill: var(--sales-text);
+}
+
+.sales-month-rates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  margin-top: 0.75rem;
+  color: var(--sales-muted);
+  font-size: 0.9rem;
+}
+
+.sales-month-rates strong {
+  color: var(--sales-text);
+}
+
+.sales-legend-list {
+  margin-top: 1rem;
+  border-top: 1px solid var(--sales-border);
+}
+
+.sales-legend-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--sales-border);
+  font-size: 0.92rem;
+}
+
+.sales-legend-row > strong:first-child {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.sales-legend-row > span {
+  color: var(--sales-muted);
+}
+
+.sales-legend-row > strong:last-child {
+  text-align: right;
+}
+
+.sales-legend-pending {
+  color: var(--sales-muted);
+}
+
+.sales-legend-dot {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .sales-chart {
+    height: 13rem;
+  }
+
+  .sales-legend-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .sales-legend-row > span {
+    grid-column: 1;
+    grid-row: 2;
+    font-size: 0.82rem;
+  }
+
+  .sales-legend-row > strong:last-child {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
