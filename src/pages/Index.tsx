@@ -5,7 +5,7 @@ import { Navigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Loader2, Settings, FileText, Truck, Calculator, Ruler, Wrench, Calendar, ArrowLeft, TrendingUp, Route, Scale } from "lucide-react";
+import { Loader2, Settings, FileText, Truck, Calculator, Ruler, Wrench, Calendar, ArrowLeft, TrendingUp, Route, Scale, BarChart3 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { AppHeader } from "@/components/AppHeader";
@@ -379,6 +379,7 @@ const Index = () => {
           { title: 'Presupuestador', desc: 'Armá y enviá presupuestos', icon: FileText, to: '/presupuesto' },
           { title: 'Comparador', desc: 'Precios de compra por medida y por proveedor', icon: Scale, to: '/comparador-precios' },
           ...(hasRole('Administrator') ? [{ title: 'Competencia', desc: 'Nuestros precios vs MercadoLibre', icon: TrendingUp, to: '/competencia' }] : []),
+          ...(hasRole('Administrator') ? [{ title: 'Ventas', desc: 'Tablero de ventas de Sigcom', icon: BarChart3, to: '/ventas' }] : []),
         ],
       },
       {
@@ -443,6 +444,7 @@ const Index = () => {
                         { title: 'Comparador', desc: 'Precios de compra por medida y por proveedor', icon: Scale, to: '/comparador-precios' },
                         { title: 'Precios', desc: 'Simulador de flujos de precio', icon: Calculator, to: '/price-flows' },
                         ...(hasRole('Administrator') ? [{ title: 'Competencia', desc: 'Nuestros precios vs MercadoLibre', icon: TrendingUp, to: '/competencia' }] : []),
+                        ...(hasRole('Administrator') ? [{ title: 'Ventas', desc: 'Tablero de ventas de Sigcom', icon: BarChart3, to: '/ventas' }] : []),
                       ],
                     },
                     {
