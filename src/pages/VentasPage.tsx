@@ -13,6 +13,19 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  LabelList,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { supabase } from '@/integrations/supabase/client';
 import './VentasPage.css';
 
@@ -44,6 +57,23 @@ type VentasResponse = {
 };
 
 const CANALES = ['Local', 'Mayorista (por precio)', 'Sin dato de precio'];
+
+const COLOR_AMARILLO = '#ffcf00';
+const COLOR_APAGADO = '#5c5c5c';
+const COLORES_CANAL: Record<string, string> = {
+  Local: '#ffcf00',
+  'Mayorista (por precio)': '#ff8a00',
+  'Sin dato de precio': '#5c5c5c',
+};
+const COLOR_EJE = '#a3a3a3';
+const COLOR_GRILLA = '#333333';
+
+const tooltipStyle = {
+  background: '#1a1a1a',
+  border: '1px solid #333333',
+  borderRadius: 8,
+  color: '#ffffff',
+};
 
 const CATEGORIAS = ['Neumáticos', 'Repuestos', 'Llantas', 'Cámaras', 'Accesorios', 'Otros'];
 
@@ -230,18 +260,29 @@ const VentasPage = () => {
     total: period.cat[category] || 0,
     units: period.uni[category] || 0,
   }));
-  const vehicleTypes = Object.entries(period.neu || {}).sort(([, a], [, b]) => b - a);
-  const sellers = Object.entries(period.vend || {}).sort(([, a], [, b]) => b[1] - a[1]);
-  const maxVehicleSale = Math.max(0, ...vehicleTypes.map(([, total]) => total));
-  const weeks = data?.semanas || [];
-  const maxWeekSale = Math.max(0, ...weeks.map(([, total]) => total));
+  const vehicleTypes = Object.entries(period.neu || {})
+    .sort(([, a], [, b]) => b - a)
+    .map(([tipo, total]) => ({ tipo, total }));
+  const allWeeks = data?.semanas || [];
+  const weeks = (activeMonth === 'all' ? allWeeks : allWeeks.filter(([monday]) => monday.startsWith(activeMonth)))
+    .map(([monday, total]) => ({ semana: formatShortDate(monday), monday, total }));
   const top = data?.top || [];
   const channels = CANALES.map((channel) => {
     const [count, total] = period.canal?.[channel] || [0, 0];
     return { channel, count, total };
   });
+  const channelsWithSales = channels.filter(({ total }) => total > 0);
+  const categoriesWithSales = categories.filter(({ total }) => total > 0);
+  const monthlyChart = monthEntries.map(([key, month]) => ({
+    key,
+    mes: capitalize(monthName(key)),
+    fact: month.fact,
+    porDia: month.dias ? month.fact / month.dias : 0,
+  }));
   const wholesalers = data?.mayoristasPropuestos || [];
   const visibleWholesalers = showAllWholesalers ? wholesalers : wholesalers.slice(0, 10);
+  const percentOf = (value: number) =>
+    `${(period.fact ? (value / period.fact) * 100 : 0).toLocaleString('es-AR', { maximumFractionDigits: 1 })}%`;
 
   return (
     <div className="sales-dashboard">
@@ -307,7 +348,7 @@ const VentasPage = () => {
               </TabsList>
 
               <TabsContent value={activeMonth} className="mt-5 space-y-5">
-                <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
                   <Card className="sales-card sales-kpi">
                     <CardContent className="p-5">
                       <div className="sales-kpi-label"><BarChart3 className="h-4 w-4" /> Facturado</div>
@@ -336,136 +377,226 @@ const VentasPage = () => {
                   </Card>
                 </section>
 
+                <SalesCard title="Mes a mes">
+                  {monthlyChart.length ? (
+                    <>
+                      <div className="sales-chart sales-chart-tall">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart data={monthlyChart} margin={{ top: 28, right: 8, left: 8, bottom: 0 }}>
+                            <CartesianGrid stroke={COLOR_GRILLA} vertical={false} />
+                            <XAxis dataKey="mes" stroke={COLOR_EJE} tickLine={false} axisLine={false} />
+                            <YAxis hide />
+                            <Tooltip
+                              cursor={{ fill: 'rgba(255,255,255,0.05)' }}
+                              contentStyle={tooltipStyle}
+                              formatter={(value: number) => [formatMoney(value), 'Facturado']}
+                            />
+                            <Bar dataKey="fact" radius={[6, 6, 0, 0]} maxBarSize={90}>
+                              {monthlyChart.map((month) => (
+                                <Cell
+                                  key={month.key}
+                                  fill={activeMonth === 'all' || activeMonth === month.key ? COLOR_AMARILLO : COLOR_APAGADO}
+                                />
+                              ))}
+                              <LabelList
+                                dataKey="fact"
+                                position="top"
+                                fill="#ffffff"
+                                fontSize={13}
+                                formatter={(value: number) => formatCompactMoney(value)}
+                              />
+                            </Bar>
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                      <div className="sales-month-rates">
+                        {monthlyChart.map((month) => (
+                          <span key={month.key}>
+                            {month.mes}: <strong>{formatCompactMoney(month.porDia)}</strong> por día con ventas
+                          </span>
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <p className="sales-empty">No hay meses para mostrar.</p>
+                  )}
+                </SalesCard>
+
                 <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
                   <SalesCard title="Facturación por categoría">
-                    <div className="space-y-5">
-                      {categories.map(({ category, total, units }) => {
-                        const percentage = period.fact ? (total / period.fact) * 100 : 0;
-                        return (
-                          <div key={category}>
-                            <div className="sales-category-heading">
-                              <strong>{category}</strong>
-                              <span>Margen: pendiente</span>
-                            </div>
-                            <div className="sales-horizontal-line">
-                              <div className="sales-horizontal-track">
-                                <div
-                                  className="sales-horizontal-fill"
-                                  style={{ width: `${Math.min(100, Math.max(0, percentage))}%` }}
-                                />
-                              </div>
-                              <strong>{formatMoney(total)}</strong>
-                            </div>
-                            <p className="sales-muted-line">
-                              {percentage.toLocaleString('es-AR', { maximumFractionDigits: 1 })}% del total · {numberFormatter.format(units)} unidades
-                            </p>
-                          </div>
-                        );
-                      })}
+                    {categoriesWithSales.length ? (
+                      <div className="sales-chart" style={{ height: Math.max(160, categoriesWithSales.length * 52) }}>
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart
+                            data={categoriesWithSales}
+                            layout="vertical"
+                            margin={{ top: 0, right: 72, left: 0, bottom: 0 }}
+                          >
+                            <XAxis type="number" hide />
+                            <YAxis
+                              type="category"
+                              dataKey="category"
+                              width={96}
+                              stroke={COLOR_EJE}
+                              tickLine={false}
+                              axisLine={false}
+                            />
+                            <Tooltip
+                              cursor={{ fill: 'rgba(255,255,255,0.05)' }}
+                              contentStyle={tooltipStyle}
+                              formatter={(value: number) => [formatMoney(value), 'Facturado']}
+                            />
+                            <Bar dataKey="total" fill={COLOR_AMARILLO} radius={[0, 6, 6, 0]} barSize={22}>
+                              <LabelList
+                                dataKey="total"
+                                position="right"
+                                fill="#ffffff"
+                                fontSize={12}
+                                formatter={(value: number) => percentOf(value)}
+                              />
+                            </Bar>
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    ) : (
+                      <p className="sales-empty">No hay ventas en este período.</p>
+                    )}
+                    <div className="sales-legend-list">
+                      {categoriesWithSales.map(({ category, total, units }) => (
+                        <div className="sales-legend-row" key={category}>
+                          <strong>{category}</strong>
+                          <span>{numberFormatter.format(units)} u.</span>
+                          <strong>{formatMoney(total)}</strong>
+                        </div>
+                      ))}
                     </div>
-                    <p className="sales-note">Margen: falta el costo en Sigcom</p>
+                    <p className="sales-note">Margen por categoría: pendiente, falta el costo en Sigcom.</p>
+                  </SalesCard>
+
+                  <SalesCard title="Por canal">
+                    {channelsWithSales.length ? (
+                      <div className="sales-chart sales-chart-donut">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <PieChart>
+                            <Tooltip
+                              contentStyle={tooltipStyle}
+                              formatter={(value: number, name: string) => [formatMoney(value), name]}
+                            />
+                            <Pie
+                              data={channelsWithSales}
+                              dataKey="total"
+                              nameKey="channel"
+                              innerRadius="58%"
+                              outerRadius="88%"
+                              paddingAngle={2}
+                              stroke="none"
+                            >
+                              {channelsWithSales.map(({ channel }) => (
+                                <Cell key={channel} fill={COLORES_CANAL[channel] || COLOR_APAGADO} />
+                              ))}
+                            </Pie>
+                          </PieChart>
+                        </ResponsiveContainer>
+                      </div>
+                    ) : (
+                      <p className="sales-empty">No hay ventas en este período.</p>
+                    )}
+                    <div className="sales-legend-list">
+                      {channels.map(({ channel, count, total }) => (
+                        <div className="sales-legend-row" key={channel}>
+                          <strong>
+                            <span className="sales-legend-dot" style={{ background: COLORES_CANAL[channel] || COLOR_APAGADO }} />
+                            {channel}
+                          </strong>
+                          <span>{numberFormatter.format(count)} ventas · {percentOf(total)}</span>
+                          <strong>{formatMoney(total)}</strong>
+                        </div>
+                      ))}
+                      <div className="sales-legend-row sales-legend-pending">
+                        <strong>Online (Tiendanube)</strong>
+                        <span>pendiente</span>
+                        <span />
+                      </div>
+                    </div>
+                    <p className="sales-note">
+                      Mayorista: alguna línea de la venta tiene el precio mayorista actual (±3%). Es una estimación, porque compara con el precio de hoy.
+                      {data.online ? ` ${data.online}` : ''}
+                    </p>
+                  </SalesCard>
+                </div>
+
+                <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+                  <SalesCard title="Facturación por semana">
+                    {weeks.length ? (
+                      <div className="sales-chart">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart data={weeks} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
+                            <CartesianGrid stroke={COLOR_GRILLA} vertical={false} />
+                            <XAxis dataKey="semana" stroke={COLOR_EJE} tickLine={false} axisLine={false} fontSize={12} />
+                            <YAxis
+                              stroke={COLOR_EJE}
+                              tickLine={false}
+                              axisLine={false}
+                              width={56}
+                              fontSize={12}
+                              tickFormatter={(value: number) => formatCompactMoney(value)}
+                            />
+                            <Tooltip
+                              cursor={{ fill: 'rgba(255,255,255,0.05)' }}
+                              contentStyle={tooltipStyle}
+                              labelFormatter={(label: string) => `Semana del ${label}`}
+                              formatter={(value: number) => [formatMoney(value), 'Facturado']}
+                            />
+                            <Bar dataKey="total" fill={COLOR_AMARILLO} radius={[4, 4, 0, 0]} />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    ) : (
+                      <p className="sales-empty">No hay semanas para mostrar.</p>
+                    )}
                   </SalesCard>
 
                   <SalesCard title="Neumáticos por tipo de vehículo">
                     {vehicleTypes.length ? (
-                      <div className="space-y-5">
-                        {vehicleTypes.map(([type, total]) => (
-                          <div key={type}>
-                            <div className="sales-category-heading">
-                              <strong>{type}</strong>
-                              <span className="sales-vehicle-value">{formatMoney(total)}</span>
-                            </div>
-                            <div className="sales-horizontal-track">
-                              <div
-                                className="sales-horizontal-fill"
-                                style={{ width: `${maxVehicleSale ? (total / maxVehicleSale) * 100 : 0}%` }}
+                      <div className="sales-chart" style={{ height: Math.max(160, vehicleTypes.length * 44) }}>
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart
+                            data={vehicleTypes}
+                            layout="vertical"
+                            margin={{ top: 0, right: 72, left: 0, bottom: 0 }}
+                          >
+                            <XAxis type="number" hide />
+                            <YAxis
+                              type="category"
+                              dataKey="tipo"
+                              width={110}
+                              stroke={COLOR_EJE}
+                              tickLine={false}
+                              axisLine={false}
+                              fontSize={12}
+                            />
+                            <Tooltip
+                              cursor={{ fill: 'rgba(255,255,255,0.05)' }}
+                              contentStyle={tooltipStyle}
+                              formatter={(value: number) => [formatMoney(value), 'Facturado']}
+                            />
+                            <Bar dataKey="total" fill={COLOR_AMARILLO} radius={[0, 6, 6, 0]} barSize={18}>
+                              <LabelList
+                                dataKey="total"
+                                position="right"
+                                fill="#ffffff"
+                                fontSize={12}
+                                formatter={(value: number) => formatCompactMoney(value)}
                               />
-                            </div>
-                          </div>
-                        ))}
+                            </Bar>
+                          </BarChart>
+                        </ResponsiveContainer>
                       </div>
                     ) : (
                       <p className="sales-empty">No hay ventas de neumáticos en este período.</p>
                     )}
                   </SalesCard>
                 </div>
-
-                <SalesCard title="Por canal">
-                  <div className="space-y-5">
-                    {channels.map(({ channel, count, total }) => {
-                      const percentage = period.fact ? (total / period.fact) * 100 : 0;
-                      return (
-                        <div key={channel}>
-                          <div className="sales-category-heading">
-                            <strong>{channel}</strong>
-                            <span>{numberFormatter.format(count)} ventas</span>
-                          </div>
-                          <div className="sales-horizontal-line">
-                            <div className="sales-horizontal-track">
-                              <div
-                                className="sales-horizontal-fill"
-                                style={{ width: `${Math.min(100, Math.max(0, percentage))}%` }}
-                              />
-                            </div>
-                            <strong>{formatMoney(total)}</strong>
-                          </div>
-                        </div>
-                      );
-                    })}
-                    <div className="sales-category-heading">
-                      <strong>Online (Tiendanube)</strong>
-                      <span>pendiente</span>
-                    </div>
-                  </div>
-                  <p className="sales-note">
-                    Mayorista: alguna línea de la venta tiene el precio mayorista actual (±3%). Es una estimación, porque compara con el precio de hoy.
-                    {data.online ? ` ${data.online}` : ''}
-                  </p>
-                </SalesCard>
-
-                <SalesCard title="Facturación por semana">
-                  {weeks.length ? (
-                    <div className="sales-weeks-chart">
-                      {weeks.map(([monday, total]) => {
-                        const height = maxWeekSale && total > 0
-                          ? Math.max(4, (total / maxWeekSale) * 100)
-                          : 0;
-                        return (
-                          <div
-                            className="sales-week-column"
-                            key={monday}
-                            title={`Semana del ${formatDate(monday)}: ${formatMoney(total)}`}
-                          >
-                            <span className="sales-week-value">{formatCompactMoney(total)}</span>
-                            <div className="sales-week-bar-space">
-                              <div className="sales-week-bar" style={{ height: `${height}%` }} />
-                            </div>
-                            <span className="sales-week-label">{formatShortDate(monday)}</span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <p className="sales-empty">No hay semanas para mostrar.</p>
-                  )}
-                </SalesCard>
-
-                <SalesCard title="Por vendedor">
-                  {sellers.length ? (
-                    <div className="sales-sellers-list">
-                      {sellers.map(([seller, [count, total]]) => (
-                        <div className="sales-seller-row" key={seller}>
-                          <strong>{seller}</strong>
-                          <span>{numberFormatter.format(count)} comprobantes</span>
-                          <strong className="sales-seller-total">{formatMoney(total)}</strong>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="sales-empty">No hay vendedores para mostrar.</p>
-                  )}
-                  <p className="sales-note">El vendedor no sirve para marcar canal.</p>
-                </SalesCard>
 
                 <SalesCard title="Top 12 artículos">
                   <div className="sales-table-scroll">
