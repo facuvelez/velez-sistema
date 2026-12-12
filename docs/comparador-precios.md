@@ -31,3 +31,9 @@ Están en el historial de migraciones del proyecto; para traerlas como archivos:
 - IA en momentos críticos: tomar las líneas `dudoso` y los precios sospechosos, proponer la interpretación y guardarla en `notas_reglas_aprendidas`.
 - Llantas: leer rodado, ancho y agujereado para poder compararlas.
 - Huella agrícola (R-1, R-1W, R-2) como característica cuando las listas la traigan.
+
+## Velocidad (12/12/2026)
+
+La categoría, medida, índice, modelo, código y válvula que salen del texto del producto se guardan en `supplier_price_list_items`
+(columnas `cmp_*`) al cargar cada lista. **Si se corrige una función `cmp_*`, hay que correr `select reclasificar_items();`**;
+si no, los productos ya cargados quedan con la clasificación anterior.
