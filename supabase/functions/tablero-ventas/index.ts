@@ -1,5 +1,7 @@
 // Tablero de ventas (solo lectura).
-// Lee comprobantes y renglones de Sigcom a través del webhook de n8n "Sigcom para el asistente (solo lectura)":
+// Con {"fuente": "guardado"} lee la copia privada de Supabase (sigcom_ventas y sigcom_ventas_lineas),
+// que la función sincronizar-ventas-sigcom actualiza cada hora: abre al instante.
+// Sin eso, lee Sigcom en el momento a través del webhook de n8n "Sigcom para el asistente (solo lectura)":
 // el token de Sigcom queda en la credencial de n8n; acá solo se usa el secreto compartido N8N_WEBHOOK_SECRET.
 // Las categorías salen de productos_mayoristas (sku = id de artículo de Sigcom).
 // Solo responde a usuarios con rol Administrator.
@@ -50,6 +52,16 @@ function meses(desde: string, hasta: string) {
   return out;
 }
 
+async function leerTodo(admin: any, tabla: string, columnas: string) {
+  const out: any[] = [];
+  for (let desde = 0; ; desde += 1000) {
+    const { data, error } = await admin.from(tabla).select(columnas).gte('fecha', INICIO).order('id').range(desde, desde + 999);
+    if (error) throw new Error(`No pude leer ${tabla}: ${error.message}`);
+    out.push(...(data || []));
+    if (!data || data.length < 1000) return out;
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   try {
@@ -58,17 +70,32 @@ Deno.serve(async (req) => {
     const { data: rol } = await userClient.rpc('get_current_user_role');
     if (rol !== 'Administrator') return json({ error: 'Solo administradores' }, 403);
 
-    const hasta = hoyAR();
-    const ventas: any[] = [], renglones: any[] = [];
+    let body: any = {};
+    try { body = await req.json(); } catch { /* sin cuerpo */ }
+    const admin = createClient(URL_, SERVICE, { auth: { persistSession: false } });
+    let hasta = hoyAR();
+    let ventas: any[] = [], renglones: any[] = [];
     let incompleto = false;
-    for (const [d1, d2] of meses(INICIO, hasta)) {
-      const s = await sigcom('sales', { dateFrom: d1, dateTo: d2 });
-      const l = await sigcom('sales/lines', { dateFrom: d1, dateTo: d2 });
-      ventas.push(...s.data); renglones.push(...l.data);
-      if (s.pagination?.hasMore || l.pagination?.hasMore || s.aviso || l.aviso) incompleto = true;
+    let leidoEn = new Date().toISOString();
+    let fuente = 'sigcom';
+    if (body?.fuente === 'guardado') {
+      fuente = 'guardado';
+      const { data: est } = await admin.from('sigcom_sync_estado').select('*').eq('id', 'ventas').maybeSingle();
+      if (!est?.ultimo_ok) throw new Error('Las ventas todavía no se sincronizaron');
+      leidoEn = est.ultimo_ok; hasta = est.hasta || hasta; incompleto = !!est.incompleto || !!est.error;
+      const v = await leerTodo(admin, 'sigcom_ventas', 'id, number:numero, commercialDate:fecha, state:estado, cliente_id, cliente_nombre, vendedor_nombre, totalAmount:total');
+      ventas = v.map((r) => ({ ...r, customer: r.cliente_id ? { id: r.cliente_id, name: r.cliente_nombre } : null, seller: r.vendedor_nombre ? { name: r.vendedor_nombre } : null }));
+      const l = await leerTodo(admin, 'sigcom_ventas_lineas', 'id, saleId:venta_id, commercialDate:fecha, state:estado, articulo_id, articulo_nombre, quantity:cantidad, unitPrice:precio_unitario, totalAmount:total');
+      renglones = l.map((r) => ({ ...r, item: r.articulo_id ? { id: r.articulo_id, name: r.articulo_nombre } : null }));
+    } else {
+      for (const [d1, d2] of meses(INICIO, hasta)) {
+        const s = await sigcom('sales', { dateFrom: d1, dateTo: d2 });
+        const l = await sigcom('sales/lines', { dateFrom: d1, dateTo: d2 });
+        ventas.push(...s.data); renglones.push(...l.data);
+        if (s.pagination?.hasMore || l.pagination?.hasMore || s.aviso || l.aviso) incompleto = true;
+      }
     }
 
-    const admin = createClient(URL_, SERVICE, { auth: { persistSession: false } });
     const ids = [...new Set(renglones.map((l) => l.item?.id).filter(Boolean))];
     const cat: Record<string, { rubro: string; tipo: string | null; precio: number | null }> = {};
     for (let i = 0; i < ids.length; i += 200) {
@@ -125,7 +152,7 @@ Deno.serve(async (req) => {
       d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
       const wk = d.toISOString().slice(0, 10);
       semanas[wk] = (semanas[wk] || 0) + t;
-      const a = (art[l.item.id] ||= { n: l.item.name, c, u: 0, t: 0 });
+      const a = (art[l.item?.id || l.id] ||= { n: l.item?.name || 'Sin artículo', c, u: 0, t: 0 });
       a.u += q; a.t += t;
     }
     for (const g of Object.values(M)) g.dias = g.dias.size;
@@ -133,7 +160,8 @@ Deno.serve(async (req) => {
     return json({
       desde: fechas[0] || null,
       hasta,
-      leidoEn: new Date().toISOString(),
+      leidoEn,
+      fuente,
       incompleto,
       renglonesSinCategoria: sinCat,
       meses: Object.fromEntries(Object.entries(M).filter(([, g]) => g.comp > 0 || g.anul > 0).sort()),

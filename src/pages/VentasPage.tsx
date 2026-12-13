@@ -229,7 +229,9 @@ const VentasPage = () => {
     setLoading(true);
     setError(false);
     try {
-      const { data: result, error: invokeError } = await supabase.functions.invoke('tablero-ventas');
+      const { data: result, error: invokeError } = await supabase.functions.invoke('tablero-ventas', {
+        body: { fuente: 'guardado' },
+      });
       if (invokeError || !result) throw invokeError || new Error('Respuesta vacía');
       setData(result as VentasResponse);
     } catch {
@@ -310,8 +312,8 @@ const VentasPage = () => {
         {loading ? (
           <div className="sales-state-card" role="status">
             <Loader2 className="h-9 w-9 animate-spin" />
-            <h1>Leyendo ventas de Sigcom…</h1>
-            <p>Puede tardar unos 30 segundos.</p>
+            <h1>Cargando ventas…</h1>
+            <p>Las ventas de Sigcom se actualizan solas cada hora.</p>
           </div>
         ) : error ? (
           <div className="sales-state-card" role="alert">
@@ -672,7 +674,7 @@ const VentasPage = () => {
                 </section>
 
                 <footer className="sales-footer">
-                  Fuente: Sigcom API v2 · leído {formatReadDate(data.leidoEn)}
+                  Fuente: Sigcom API v2 · actualizado {formatReadDate(data.leidoEn)} (se actualiza cada hora)
                 </footer>
               </TabsContent>
             </Tabs>
