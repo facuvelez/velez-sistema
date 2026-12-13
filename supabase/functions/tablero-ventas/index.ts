@@ -3,6 +3,7 @@
 // que la función sincronizar-ventas-sigcom actualiza cada hora: abre al instante.
 // Sin eso, lee Sigcom en el momento a través del webhook de n8n "Sigcom para el asistente (solo lectura)":
 // el token de Sigcom queda en la credencial de n8n; acá solo se usa el secreto compartido N8N_WEBHOOK_SECRET.
+// También devuelve "historico": unidades del reporte viejo de salidas de stock (sigcom_unidades_historicas), sin precio.
 // Las categorías salen de productos_mayoristas (sku = id de artículo de Sigcom).
 // Solo responde a usuarios con rol Administrator.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
@@ -62,6 +63,52 @@ async function leerTodo(admin: any, tabla: string, columnas: string) {
   }
 }
 
+async function leerHistorico(admin: any) {
+  const out: any[] = [];
+  for (let desde = 0; ; desde += 1000) {
+    const { data, error } = await admin.from('sigcom_unidades_historicas').select('id, fecha, categoria, cantidad, cliente, tipo').order('id').range(desde, desde + 999);
+    if (error) throw new Error(`No pude leer el historial de unidades: ${error.message}`);
+    out.push(...(data || []));
+    if (!data || data.length < 1000) return out;
+  }
+}
+
+// Salidas de stock anteriores al módulo de ventas: solo unidades, sin precio. Nunca se suman a la facturación.
+function resumirHistorico(filas: any[]) {
+  if (!filas.length) return null;
+  const meses: Record<string, Record<string, number>> = {};
+  const clientes: Record<string, { nombre: string; unidades: number; salidas: number }> = {};
+  const porCat: Record<string, number> = {};
+  const extra = { usoInterno: { filas: 0, unidades: 0 }, correcciones: { filas: 0, unidades: 0 }, sinCategoria: { filas: 0, unidades: 0 } };
+  let unidades = 0, salidas = 0;
+  const fechas: string[] = [];
+  for (const f of filas) {
+    const q = Number(f.cantidad) || 0;
+    fechas.push(f.fecha);
+    if (f.tipo === 'uso interno') { extra.usoInterno.filas++; extra.usoInterno.unidades += q; continue; }
+    if (f.tipo === 'corrección') { extra.correcciones.filas++; extra.correcciones.unidades += q; continue; }
+    unidades += q; salidas++;
+    if (f.categoria === 'Sin categoría') { extra.sinCategoria.filas++; extra.sinCategoria.unidades += q; }
+    const m = String(f.fecha).slice(0, 7);
+    (meses[m] ||= {})[f.categoria] = (meses[m][f.categoria] || 0) + q;
+    porCat[f.categoria] = (porCat[f.categoria] || 0) + q;
+    if (f.cliente) {
+      const c = (clientes[f.cliente] ||= { nombre: f.cliente, unidades: 0, salidas: 0 });
+      c.unidades += q; c.salidas++;
+    }
+  }
+  fechas.sort();
+  return {
+    desde: fechas[0], hasta: fechas[fechas.length - 1],
+    unidades, salidas,
+    porCategoria: Object.entries(porCat).sort((a, b) => b[1] - a[1]),
+    meses: Object.entries(meses).sort(),
+    clientes: Object.keys(clientes).length,
+    topClientes: Object.values(clientes).sort((a, b) => b.unidades - a.unidades).slice(0, 10),
+    ...extra,
+  };
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   try {
@@ -78,6 +125,7 @@ Deno.serve(async (req) => {
     let incompleto = false;
     let leidoEn = new Date().toISOString();
     let fuente = 'sigcom';
+    let historico: any = null;
     if (body?.fuente === 'guardado') {
       fuente = 'guardado';
       const { data: est } = await admin.from('sigcom_sync_estado').select('*').eq('id', 'ventas').maybeSingle();
@@ -87,6 +135,7 @@ Deno.serve(async (req) => {
       ventas = v.map((r) => ({ ...r, customer: r.cliente_id ? { id: r.cliente_id, name: r.cliente_nombre } : null, seller: r.vendedor_nombre ? { name: r.vendedor_nombre } : null }));
       const l = await leerTodo(admin, 'sigcom_ventas_lineas', 'id, saleId:venta_id, commercialDate:fecha, state:estado, articulo_id, articulo_nombre, quantity:cantidad, unitPrice:precio_unitario, totalAmount:total');
       renglones = l.map((r) => ({ ...r, item: r.articulo_id ? { id: r.articulo_id, name: r.articulo_nombre } : null }));
+      historico = resumirHistorico(await leerHistorico(admin));
     } else {
       for (const [d1, d2] of meses(INICIO, hasta)) {
         const s = await sigcom('sales', { dateFrom: d1, dateTo: d2 });
@@ -171,6 +220,7 @@ Deno.serve(async (req) => {
       recompra: Object.values(clientes).filter((n) => n > 1).length,
       online: 'La API de Sigcom no trae el detalle de la venta (TN*número), así que las ventas de Tiendanube todavía no se pueden separar.',
       mayoristasPropuestos: Object.values(propuestos).sort((a, b) => b.total - a.total),
+      historico,
     });
   } catch (e) {
     return json({ error: (e as Error).message || 'Error' }, 500);
