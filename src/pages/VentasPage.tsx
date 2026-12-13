@@ -54,7 +54,97 @@ type VentasResponse = {
   recompra: number;
   online?: string;
   mayoristasPropuestos?: { id: string; nombre: string; ventas: number; total: number }[];
+  historico?: Historico | null;
 };
+
+type Historico = {
+  desde: string;
+  hasta: string;
+  unidades: number;
+  salidas: number;
+  porCategoria: [string, number][];
+  meses: [string, Record<string, number>][];
+  clientes: number;
+  topClientes: { nombre: string; unidades: number; salidas: number }[];
+  usoInterno: { filas: number; unidades: number };
+  correcciones: { filas: number; unidades: number };
+  sinCategoria: { filas: number; unidades: number };
+};
+
+const CATEGORIAS_HISTORICO = ['Neumáticos', 'Cámaras', 'Repuestos', 'Accesorios', 'Llantas', 'Sin categoría'];
+const COLORES_HISTORICO: Record<string, string> = {
+  Neumáticos: '#ffcf00',
+  Cámaras: '#ff8a00',
+  Repuestos: '#e5e5e5',
+  Accesorios: '#a3a3a3',
+  Llantas: '#6b6b6b',
+  'Sin categoría': '#3d3d3d',
+};
+
+const shortMonth = (key: string) => {
+  const [year, month] = key.split('-').map(Number);
+  const name = new Date(year, month - 1, 1).toLocaleDateString('es-AR', { month: 'short' }).replace('.', '');
+  return `${name} ${String(year).slice(2)}`;
+};
+
+function HistoricoCard({ historico }: { historico: Historico }) {
+  const chartData = historico.meses.map(([month, cats]) => ({ month: shortMonth(month), ...cats }));
+  const categories = CATEGORIAS_HISTORICO.filter((cat) => historico.porCategoria.some(([c]) => c === cat));
+  return (
+    <SalesCard title={`Unidades históricas (${formatDate(historico.desde)} al ${formatDate(historico.hasta)})`}>
+      <p className="sales-wholesalers-description">
+        Salidas de stock de antes del módulo de ventas. Son unidades sin precio, así que no se suman a la facturación de arriba.
+      </p>
+      <div className="sales-chart">
+        <ResponsiveContainer width="100%" height={260}>
+          <BarChart data={chartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+            <CartesianGrid stroke={COLOR_GRILLA} vertical={false} />
+            <XAxis dataKey="month" stroke={COLOR_EJE} tickLine={false} axisLine={false} fontSize={12} />
+            <YAxis stroke={COLOR_EJE} tickLine={false} axisLine={false} fontSize={12} />
+            <Tooltip
+              cursor={{ fill: 'rgba(255,255,255,0.05)' }}
+              contentStyle={tooltipStyle}
+              formatter={(value: number, name: string) => [`${numberFormatter.format(value)} u.`, name]}
+            />
+            {categories.map((cat) => (
+              <Bar key={cat} dataKey={cat} stackId="u" fill={COLORES_HISTORICO[cat]} />
+            ))}
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+      <div className="sales-legend-list">
+        {historico.porCategoria.map(([cat, units]) => (
+          <div className="sales-legend-row" key={cat}>
+            <strong style={{ color: COLORES_HISTORICO[cat] || '#ffffff' }}>{cat}</strong>
+            <span>{units && historico.unidades ? `${Math.round((units / historico.unidades) * 100)}%` : ''}</span>
+            <strong>{numberFormatter.format(units)} u.</strong>
+          </div>
+        ))}
+      </div>
+      <p className="sales-customers-line">
+        <Users className="h-5 w-5" />
+        <span>
+          <strong>{numberFormatter.format(historico.unidades)}</strong> unidades en <strong>{numberFormatter.format(historico.salidas)}</strong> salidas, a <strong>{numberFormatter.format(historico.clientes)}</strong> clientes distintos
+        </span>
+      </p>
+      {historico.topClientes.length > 0 && (
+        <div className="sales-sellers-list">
+          {historico.topClientes.map((client) => (
+            <div className="sales-seller-row sales-wholesaler-row" key={client.nombre}>
+              <strong>{client.nombre}</strong>
+              <span>{numberFormatter.format(client.salidas)} salidas</span>
+              <strong className="sales-seller-total">{numberFormatter.format(client.unidades)} u.</strong>
+            </div>
+          ))}
+        </div>
+      )}
+      <p className="sales-note">
+        Fuera de los totales: {numberFormatter.format(historico.usoInterno.unidades)} u. de uso interno (playa) y {numberFormatter.format(historico.correcciones.unidades)} u. de correcciones de carga.
+        {historico.sinCategoria.unidades > 0 && ` ${numberFormatter.format(historico.sinCategoria.unidades)} u. no se pudieron asociar a un artículo de Sigcom.`}
+      </p>
+    </SalesCard>
+  );
+}
 
 const CANALES = ['Local', 'Mayorista (por precio)', 'Sin dato de precio'];
 
@@ -660,6 +750,8 @@ const VentasPage = () => {
                     </Button>
                   )}
                 </SalesCard>
+
+                {data.historico && <HistoricoCard historico={data.historico} />}
 
                 <section className="sales-missing-card">
                   <h2>Lo que falta para ver canal y margen</h2>
