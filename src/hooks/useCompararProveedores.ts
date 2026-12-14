@@ -218,3 +218,53 @@ export function useComparacion(params: {
     staleTime: 60 * 1000,
   });
 }
+
+export interface ListaDeBusqueda {
+  id: string;
+  proveedor: string;
+  archivo: string;
+  resultado: 'cargada' | 'revisar' | 'pendiente';
+  detalle: string;
+}
+
+export interface BusquedaListas {
+  id: string;
+  origen: 'boton' | 'programada';
+  estado: 'en_curso' | 'terminada' | 'error';
+  iniciada_at: string;
+  terminada_at: string | null;
+  error: string | null;
+  listas: ListaDeBusqueda[];
+}
+
+/** Última búsqueda de listas (la programada o la del botón) y qué pasó con cada lista. Mientras corre, se consulta cada 4 s. */
+export function useBusquedaListas(habilitado: boolean) {
+  return useQuery({
+    queryKey: ['busqueda-listas'],
+    enabled: habilitado,
+    queryFn: async () => {
+      const { data, error } = await rpc('estado_busqueda_listas');
+      if (error) throw new Error(error.message);
+      return (data ?? null) as BusquedaListas | null;
+    },
+    refetchInterval: (q) => (q.state.data?.estado === 'en_curso' ? 4000 : false),
+  });
+}
+
+/** Pide revisar los mails y cargar las listas nuevas ahora (edge function buscar-listas → n8n). */
+export function useBuscarListas() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase.functions.invoke('buscar-listas', { body: {} });
+      if (error) {
+        // La función devuelve {error} con el motivo; si se puede leer, se muestra ese.
+        const ctx = (error as { context?: Response }).context;
+        const detalle = ctx ? await ctx.json().catch(() => null) : null;
+        throw new Error((detalle as { error?: string } | null)?.error ?? error.message);
+      }
+      return data as { iniciada: boolean; id?: string };
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['busqueda-listas'] }),
+  });
+}
