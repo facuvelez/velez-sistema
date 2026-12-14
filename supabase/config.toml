@@ -6,3 +6,7 @@ verify_jwt = false
 
 [functions.vista-previa-pdf]
 verify_jwt = false
+
+# La llaman la app (valida la sesión adentro) y n8n (X-Webhook-Secret).
+[functions.buscar-listas]
+verify_jwt = false

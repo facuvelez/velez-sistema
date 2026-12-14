@@ -6,6 +6,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
+import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import {
@@ -16,6 +17,7 @@ import {
   type EstadoListaProveedor,
   type ListaParaRevisar,
 } from '@/hooks/useCompararProveedores';
+import BuscarListas from './BuscarListas';
 import { fecha } from './comun';
 
 const ESTADOS: Record<EstadoLista, { titulo: string; clase: string; orden: number }> = {
@@ -161,7 +163,9 @@ function ElegirProveedor({ lista, proveedores }: { lista: ListaParaRevisar; prov
         onSuccess: () =>
           toast({
             title: proveedorId ? 'Proveedor confirmado' : 'Lista descartada',
-            description: proveedorId ? 'La lista se carga en la próxima pasada (9, 13 o 18 hs).' : undefined,
+            description: proveedorId
+              ? 'La lista se carga en la próxima pasada (9, 13 o 18 hs) o cuando toques “Buscar listas nuevas”.'
+              : undefined,
           }),
         onError: (e) => toast({ title: 'No se pudo guardar', description: (e as Error).message, variant: 'destructive' }),
       },
@@ -223,6 +227,9 @@ function ParaRevisar({ proveedores }: { proveedores: EstadoListaProveedor[] }) {
 
 export default function EstadoListas() {
   const q = useEstadoListas();
+  // Con el perfil y no con el operador invitado: la búsqueda necesita la sesión real del usuario.
+  const { profile } = useAuth();
+  const puedeBuscar = profile?.role === 'Administrator' || profile?.role === 'Administracion';
   const [soloPedir, setSoloPedir] = useState(true);
   const lista = q.data ?? [];
   const cuenta = (e: EstadoLista) => lista.filter((p) => p.estado === e).length;
@@ -245,6 +252,8 @@ export default function EstadoListas() {
         Qué proveedores hace tiempo no mandan lista. Cada proveedor se compara con lo que suele tardar (según los mails que
         llegaron), con un mínimo de 30 días. Mientras una lista esté vieja, el Comparador puede mostrar precios desactualizados.
       </p>
+
+      {puedeBuscar && <BuscarListas />}
 
       <ParaRevisar proveedores={[...lista].sort((a, b) => a.proveedor.localeCompare(b.proveedor))} />
 
