@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { TireInputForm, type TireFormValues } from './TireInputForm';
 import { TireResultPanel } from './TireResultPanel';
 import { MedidasAlternativas } from './MedidasAlternativas';
+import { VehiculosPorMedida } from './VehiculosPorMedida';
 import { ConsejosAsesoramiento, InformeCliente } from './AsesoramientoCliente';
 import { admiteAlternativas } from '@/utils/tireAlternativas';
 import { type TireSize, type VerdictResult } from '@/utils/tireCalculator';
@@ -149,6 +150,9 @@ export const TireComparator: React.FC = () => {
         </div>
       )}
       </div>
+      {originalOk && category === 'turismo' && (
+        <VehiculosPorMedida original={originalOk} nuevo={result?.nuevo ?? null} />
+      )}
       {originalOk && admiteAlternativas(category) && (
         <MedidasAlternativas
           category={category}
