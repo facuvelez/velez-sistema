@@ -123,9 +123,12 @@ export async function leerTodo(pedir: () => any): Promise<any[]> {
 }
 
 // Guarda la lista nueva completa y recién después borra las anteriores: si algo falla, quedan los precios viejos.
-export async function reemplazarLista(sb: any, brandId: string, nombre: string, source: string, items: Item[]): Promise<number> {
-  const { data: viejas, error: ev } = await sb.from('supplier_price_lists').select('id').eq('supplier_brand_id', brandId);
+// soloDelArchivo: reemplaza solo las listas viejas cuyo nombre empieza con ese archivo (proveedores que mandan
+// una marca en varios archivos, ej. Distribuidora del Interior: cámaras SIN MARCA en CAMARAS y en CAMARAS DE MOTO).
+export async function reemplazarLista(sb: any, brandId: string, nombre: string, source: string, items: Item[], soloDelArchivo?: RegExp): Promise<number> {
+  const { data: todas, error: ev } = await sb.from('supplier_price_lists').select('id, name').eq('supplier_brand_id', brandId);
   if (ev) throw new Error('leyendo listas: ' + ev.message);
+  const viejas = soloDelArchivo ? (todas ?? []).filter((l: any) => soloDelArchivo.test(String(l.name ?? '').split(' — ')[0])) : todas;
   const { data: lista, error: le } = await sb.from('supplier_price_lists').insert({ supplier_brand_id: brandId, name: nombre, source }).select('id').single();
   if (le) throw new Error('creando lista: ' + le.message);
   for (let i = 0; i < items.length; i += 1000) {

@@ -168,8 +168,13 @@ async function cargarPorPlantillaBase(sb: any, b: any) {
   // Listas armadas por secciones/rubros (ej. Neumasur): si hay configuración para una de las hojas, se usa ese modo.
   {
     const { data: cfgs } = await sb.from('plantillas_secciones').select('*').eq('supplier_id', supplier_id).eq('activa', true).is('pdf', null);
-    for (const cfg of (cfgs ?? []) as S.ConfigSecciones[]) {
-      const hoja = hojas.find((h) => P.norm(h) === P.norm(cfg.sheet_name_hint)) ?? hojas.find((h) => P.normHoja(h) === P.normHoja(cfg.sheet_name_hint));
+    // [2026-12-15] Las plantillas atadas a un archivo (regex en "archivo") van primero y solo aplican a ese archivo;
+    // la hoja puede cambiar de nombre en cada envío ("listado - 2026-12-10T175347"): si no coincide y hay una sola, esa.
+    const ordenadas = ((cfgs ?? []) as S.ConfigSecciones[]).slice().sort((x, y) => Number(!!y.archivo) - Number(!!x.archivo));
+    for (const cfg of ordenadas) {
+      if (cfg.archivo && !new RegExp(cfg.archivo, 'i').test(filename)) continue;
+      const hoja = hojas.find((h) => P.norm(h) === P.norm(cfg.sheet_name_hint)) ?? hojas.find((h) => P.normHoja(h) === P.normHoja(cfg.sheet_name_hint))
+        ?? (cfg.archivo && hojas.length === 1 ? hojas[0] : undefined);
       if (!hoja) continue;
       let wbS: any;
       try { wbS = XLSX.read(bin, { type: 'array', dense: true, cellFormula: false, cellStyles: false, cellHTML: false, cellText: false, cellNF: false, cellDates: false, sheets: [hoja] }); }

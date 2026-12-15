@@ -14,6 +14,12 @@ export interface ConfigSecciones {
   subcategoria_fija?: string | null; usar_construccion?: boolean | null;
   encabezados?: P.Encabezados | null; // [2026-12-04] títulos de columna aprendidos
   pdf?: any; // [2026-12-04] Listas en PDF (ver pdf.ts)
+  // [2026-12-15] Proveedores que mandan un archivo por rubro con la misma hoja (Distribuidora del Interior: "listado - <fecha>"):
+  // archivo = regex sobre el nombre del archivo (la plantilla aplica solo a ese archivo y reemplaza solo sus listas);
+  // seccion_inicial = sección cuando el archivo no trae fila de título; categoria_fija / categorias_seccion (regex → categoría)
+  // dicen el rubro; marca_defecto = marca si la fila no nombra otra; codigo_de_descripcion = regex con el código del artículo.
+  archivo?: string | null; seccion_inicial?: string | null; categoria_fija?: string | null;
+  categorias_seccion?: Record<string, string> | null; marca_defecto?: string | null; codigo_de_descripcion?: string | null;
 }
 
 const SUB_VIAL = 'Vial / Industrial / Agrícola', SUB_MOTO = 'Moto', SUB_CAMION = 'Camión', SUB_AUTO = 'Auto y Camioneta';
@@ -38,6 +44,19 @@ export function construccionDeSeccion(t: string): string | null {
   if (/RADIAL/.test(n)) return 'Radial';
   if (/CONVENCIONAL|DIAGONAL/.test(n)) return 'Común';
   return null;
+}
+
+// Otros nombres de una marca en las notas: "[alias: HD, GX]".
+export const aliasDeMarca = (notes: unknown) =>
+  (String(notes ?? '').match(/\[alias:\s*([^\]]+)\]/i)?.[1] ?? '').split(',').map((a) => a.trim()).filter(Boolean);
+// Descripción cortada por el ancho de la columna ("... ATLA", "... RUNSTO"): la última palabra como comienzo de una sola marca.
+export function marcaCortada(desc: string | null, marcas: string[]): string | null {
+  const t = P.norm(desc ?? '').trim();
+  if (t.length < 33) return null;
+  const ult = t.split(/\s+/).pop() ?? '';
+  if (ult.length < 4 || !/^[A-Z]+$/.test(ult)) return null;
+  const c = [...new Set(marcas.filter((m) => P.norm(m).replace(/\s+/g, '').startsWith(ult) && P.norm(m) !== ult))];
+  return c.length === 1 ? c[0] : null;
 }
 
 const contienePalabra = (texto: string, palabra: string) => {
@@ -76,11 +95,12 @@ export async function cargarPorSecciones(sb: any, opts: {
   }
   // Fila "canónica" entre duplicadas: la que tiene la lista más nueva; si empatan, la más vieja.
   const canonica = (c: any[]) => c.slice().sort((a, b) => (ultima.get(b.id) ?? '').localeCompare(ultima.get(a.id) ?? '') || String(a.created_at).localeCompare(String(b.created_at)))[0];
-  const nombresMarcas = [...new Set(marcas.map((m) => m.brand))].sort((a, b) => b.length - a.length);
 
   // 1) Recorrer la hoja: títulos de sección y artículos.
   const precioIdx = ci(cfg.col_precio);
-  let seccion = '';
+  let seccion = cfg.seccion_inicial ?? '';
+  const porArchivo = !!cfg.archivo;
+  const codigoRe = cfg.codigo_de_descripcion ? new RegExp(cfg.codigo_de_descripcion, 'i') : null;
   const grupos = new Map<string, { brand: string; category: string; subcategoria: string | null; construccion: string | null; secciones: Set<string>; items: P.Item[] }>();
   const sinMarca: Record<string, number> = {};
   let conPrecio = 0;
@@ -92,7 +112,9 @@ export async function cargarPorSecciones(sb: any, opts: {
     const a = String(row[0] ?? '').trim();
     if (cfg.col_titulo_seccion && /^c[oó]digo$/i.test(a)) { seccion = cel(row, cfg.col_titulo_seccion) || seccion; continue; }
     if (!(precio > 0)) {
-      if (llenas.length <= 2 && a && !/^\d+$/.test(a)) seccion = a;
+      // Por archivo: el título de sección puede estar en otra columna (PARCHES VARIOS lo trae en la B).
+      const t = a || (porArchivo && llenas.length === 1 ? llenas[0] : '');
+      if (llenas.length <= 2 && t && !/^\d+$/.test(t)) seccion = t;
       continue;
     }
     if (precio >= 100_000_000) continue;
@@ -101,8 +123,9 @@ export async function cargarPorSecciones(sb: any, opts: {
     conPrecio++;
     if (!seccion) { sinMarca['(sin sección)'] = (sinMarca['(sin sección)'] ?? 0) + 1; continue; }
     const fija = cfg.pdf?.categorias?.[seccion]; // PDF: la configuración dice la categoría de cada sección
-    const category = fija?.category ?? categoriaDeSeccion(seccion);
-    const subcategoria = fija ? fija.subcategoria ?? null : category === 'Neumáticos' && cfg.subcategoria_fija ? cfg.subcategoria_fija : subcategoriaDeSeccion(seccion);
+    const porSeccion = cfg.categorias_seccion ? Object.entries(cfg.categorias_seccion).find(([re]) => new RegExp(re, 'i').test(seccion))?.[1] : undefined;
+    const category = fija?.category ?? porSeccion ?? cfg.categoria_fija ?? categoriaDeSeccion(seccion);
+    const subcategoria = fija ? fija.subcategoria ?? null : category !== 'Neumáticos' ? null : cfg.subcategoria_fija ? cfg.subcategoria_fija : subcategoriaDeSeccion(seccion);
     const construccion = fija ? fija.construccion ?? null : cfg.usar_construccion === false ? null : construccionDeSeccion(seccion);
     const desc = (cfg.cols_descripcion ?? []).map((l) => cel(row, l)).filter(Boolean).join(' ').replace(/\s+/g, ' ').trim() || null;
     // Marca: columna de marca si es una marca del proveedor; si no, una marca de esa categoría nombrada en la fila;
@@ -113,16 +136,21 @@ export async function cargarPorSecciones(sb: any, opts: {
     if (colM && marcas.some((m) => P.norm(m.brand) === P.norm(colM) && (category !== 'Neumáticos' ? P.norm(m.category) === P.norm(category) : true))) brand = marcas.find((m) => P.norm(m.brand) === P.norm(colM))!.brand;
     if (!brand) {
       const texto = [colM, cfg.col_titulo_seccion ? seccion : '', desc].join(' ');
-      const cand = (category === 'Neumáticos' ? nombresMarcas : [...new Set(enCategoria.map((m) => m.brand))].sort((x, y) => y.length - x.length));
-      brand = cand.find((n) => contienePalabra(texto, n)) ?? null;
+      const deCat = category === 'Neumáticos' ? marcas : enCategoria;
+      const pares = deCat.flatMap((m) => [[m.brand, m.brand], ...aliasDeMarca(m.notes).map((x) => [x, m.brand])] as [string, string][])
+        .sort((x, y) => y[0].length - x[0].length);
+      brand = pares.find(([n]) => contienePalabra(texto, n))?.[1] ?? null;
+      if (!brand && porArchivo) brand = marcaCortada(desc, [...new Set(deCat.map((m) => m.brand))]);
     }
+    if (!brand && cfg.marca_defecto) brand = cfg.marca_defecto;
     if (!brand && category !== 'Neumáticos') { const u = [...new Set(enCategoria.map((m) => P.norm(m.brand)))]; if (u.length === 1) brand = enCategoria[0].brand; }
     if (!brand) { sinMarca[seccion] = (sinMarca[seccion] ?? 0) + 1; continue; }
     const k = [P.norm(brand), P.norm(category), P.norm(subcategoria ?? ''), P.norm(construccion ?? '')].join('##');
     if (!grupos.has(k)) grupos.set(k, { brand, category, subcategoria, construccion, secciones: new Set(), items: [] });
     const g = grupos.get(k)!;
     g.secciones.add(seccion);
-    g.items.push({ codigo: cel(row, cfg.col_codigo) || null, medida: cel(row, cfg.col_medida) || null, descripcion: desc, precio, stock: null, fila: i });
+    const codDesc = codigoRe ? (desc ?? '').toUpperCase().match(codigoRe)?.[1]?.replace(/\s+/g, '').trim() : undefined;
+    g.items.push({ codigo: cel(row, cfg.col_codigo) || codDesc || null, medida: cel(row, cfg.col_medida) || null, descripcion: desc, precio, stock: null, fila: i });
   }
   const totalSinMarca = Object.values(sinMarca).reduce((a, b) => a + b, 0);
   if (!grupos.size) return necesitaIA('no encontré secciones con artículos en la hoja');
@@ -200,14 +228,14 @@ export async function cargarPorSecciones(sb: any, opts: {
         id = nueva.id; marcas.push({ id, ...d.crear });
       }
       const nombre = `${filename} — ${hoja} — ${[...d.g.secciones].join(' / ')}`.slice(0, 300);
-      await P.reemplazarLista(sb, id!, nombre, source, d.g.items);
+      await P.reemplazarLista(sb, id!, nombre, source, d.g.items, porArchivo ? new RegExp(cfg.archivo!, 'i') : undefined);
       cargados.add(id!);
       resultados.push({ marca: d.g.brand, subcategoria: d.g.subcategoria, construccion: d.g.construccion, items: d.g.items.length, nueva: !d.id });
     }
     // Duplicadas que quedaron con listas viejas de la misma marca+categoría+subcategoría que se acaba de cargar.
     let limpiadas = 0;
     for (const d of destinos) {
-      if (cfg.pdf?.no_limpiar) break;
+      if (cfg.pdf?.no_limpiar || porArchivo) break; // por archivo: las otras listas de la marca vienen en otros archivos
       // Las marcas con "[lista aparte]" en sus notas vienen en otro archivo: no se tocan.
       const dup = marcas.filter((m) => !cargados.has(m.id) && !String(m.notes ?? '').includes('[lista aparte]') && P.norm(m.brand) === P.norm(d.g.brand) && P.norm(m.category) === P.norm(d.g.category) &&
         (d.g.category !== 'Neumáticos' || P.norm(m.subcategoria) === P.norm(d.g.subcategoria ?? '')));
