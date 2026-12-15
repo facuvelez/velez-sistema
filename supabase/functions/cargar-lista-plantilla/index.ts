@@ -243,7 +243,11 @@ async function cargarPorPlantillaBase(sb: any, b: any) {
     for (const [, claves] of porHoja) {
       const marcasHoja = [...new Set(claves.map((k) => P.normHoja(vigentes.get(k)!.brand)).filter((m) => m.length >= 3))];
       if (marcasHoja.length < 2) continue;
-      const nombradas = marcasHoja.filter((m) => nombreArchivo.includes(' ' + m + ' '));
+      let nombradas = marcasHoja.filter((m) => nombreArchivo.includes(' ' + m + ' '));
+      // [2026-12-14] Marca de varias palabras que el archivo nombra separadas o en otro orden (ej. Corven: "DUNLOP MOTO"
+      // en "Lista de Precio Moto - DUNLOP", e "IRAUTO" en "Lista de Precio Moto - IRAUTO", las dos con hoja "Diciembre"):
+      // si ninguna aparece tal cual, cuenta la que tiene todas sus palabras en el nombre del archivo.
+      if (!nombradas.length) nombradas = marcasHoja.filter((m) => m.split(' ').every((w) => nombreArchivo.includes(' ' + w + ' ')));
       if (nombradas.length !== 1) continue;
       for (const k of claves) if (P.normHoja(vigentes.get(k)!.brand) !== nombradas[0]) vigentes.delete(k);
     }
