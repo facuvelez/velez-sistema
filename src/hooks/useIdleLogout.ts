@@ -23,7 +23,7 @@ const WRITE_THROTTLE_MS = 5000; // no escribir en localStorage más de 1 vez cad
  * mantener sincronizado el timer si hay varias pestañas abiertas a la vez.
  */
 export function useIdleLogout() {
-  const { user, signOut } = useAuth();
+  const { user, signOut, authReady } = useAuth();
   const { guestOperator, clearGuestOperator } = useGuestOperator();
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastWriteRef = useRef(0);
@@ -33,7 +33,12 @@ export function useIdleLogout() {
   useEffect(() => {
     if (!hasActiveSession) {
       if (timerRef.current) clearTimeout(timerRef.current);
-      localStorage.removeItem(LAST_ACTIVITY_KEY);
+      // Solo borramos la marca cuando Supabase ya terminó de leer la sesión
+      // guardada. Al abrir una pestaña nueva, el primer render todavía no
+      // tiene usuario (la sesión se lee de forma asíncrona); si borráramos la
+      // marca en ese momento, el evento `storage` le llegaba a las otras
+      // pestañas abiertas como "se cerró la sesión" y las deslogueaba a todas.
+      if (authReady) localStorage.removeItem(LAST_ACTIVITY_KEY);
       return;
     }
 
@@ -99,5 +104,5 @@ export function useIdleLogout() {
       window.removeEventListener('storage', onStorage);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasActiveSession]);
+  }, [hasActiveSession, authReady]);
 }
