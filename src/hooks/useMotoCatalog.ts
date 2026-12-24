@@ -41,6 +41,12 @@ export function limpiarMedidaMoto(medida: string | null): string {
     .replace(/\([^)]*\)/g, '')
     .replace(/\b(TL|TT)\b/gi, '')
     .replace(/\s+/g, '')
+    // 120/70-ZR17 o 110/80-R19 → 120/70ZR17, 110/80R19
+    .replace(/-(Z?R)(\d)/gi, '$1$2')
+    // 150/80R17V → 150/80R17 (letra de velocidad pegada al rodado)
+    .replace(/(R\d{2}(?:\.\d)?)[A-Z]$/i, '$1')
+    // 80-100x14 → 80/100-14
+    .replace(/^(\d{2,3})-(\d{2,3})x(\d{2})$/i, '$1/$2-$3')
     .trim();
 }
 
