@@ -7,7 +7,8 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import type { VehicleType, Usage, Load } from '@/utils/tireRecommendation';
-import { MOTO_CATALOG, getMarcas, getModelos, type MotoEntry } from '@/utils/motoData';
+import type { MotoEntry } from '@/utils/motoData';
+import { useMotoCatalog, marcasDe, modelosDe } from '@/hooks/useMotoCatalog';
 import {
   CATEGORY_META, AGRICULTURAL_TREAD_TYPES,
   OTR_TREAD_CODES, OTR_PLY_RATINGS, INDUSTRIAL_TREAD_TYPES,
@@ -57,9 +58,12 @@ export const TireInputForm: React.FC<Props> = ({
   const [selectedMarca, setSelectedMarca] = useState<string>('');
   const [selectedModelo, setSelectedModelo] = useState<string>('');
   const [selectedPosicion, setSelectedPosicion] = useState<'delantero' | 'trasero' | ''>('');
+  const { catalogo: motoCatalogo, desdeTabla: motosDesdeTabla } = useMotoCatalog();
+  const motoMarcas = useMemo(() => marcasDe(motoCatalogo), [motoCatalogo]);
+  const motoModelos = useMemo(() => modelosDe(motoCatalogo, selectedMarca), [motoCatalogo, selectedMarca]);
   const selectedEntry = useMemo<MotoEntry | null>(
-    () => MOTO_CATALOG.find(m => m.marca === selectedMarca && m.modelo === selectedModelo) ?? null,
-    [selectedMarca, selectedModelo]
+    () => motoCatalogo.find(m => m.marca === selectedMarca && m.modelo === selectedModelo) ?? null,
+    [motoCatalogo, selectedMarca, selectedModelo]
   );
   useEffect(() => {
     if (values.vehicleType !== 'moto' || !isTurismo) {
@@ -288,16 +292,18 @@ export const TireInputForm: React.FC<Props> = ({
               Autocompletar desde catálogo
             </p>
             <p className="text-xs text-muted-foreground">
-              ⚠️ El catálogo incluye marcas y modelos comunes pero puede no estar completo.
+              {motosDesdeTabla
+                ? `${motoCatalogo.length} motos de la tabla de medidas (la misma que usa el bot). Puede no estar completa.`
+                : '⚠️ El catálogo incluye marcas y modelos comunes pero puede no estar completo.'}
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <Select onValueChange={(v) => { setSelectedMarca(v); setSelectedModelo(''); setSelectedPosicion(''); }} value={selectedMarca}>
                 <SelectTrigger className="h-8 text-sm"><SelectValue placeholder="Marca" /></SelectTrigger>
-                <SelectContent>{getMarcas().map(m => <SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
+                <SelectContent>{motoMarcas.map(m => <SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
               </Select>
               <Select onValueChange={(v) => { setSelectedModelo(v); setSelectedPosicion(''); }} value={selectedModelo} disabled={!selectedMarca}>
                 <SelectTrigger className="h-8 text-sm"><SelectValue placeholder="Modelo" /></SelectTrigger>
-                <SelectContent>{getModelos(selectedMarca).map(e => <SelectItem key={e.modelo} value={e.modelo}>{e.modelo}</SelectItem>)}</SelectContent>
+                <SelectContent>{motoModelos.map(e => <SelectItem key={e.modelo} value={e.modelo}>{e.modelo}</SelectItem>)}</SelectContent>
               </Select>
               <Select onValueChange={(v) => setSelectedPosicion(v as 'delantero' | 'trasero')} value={selectedPosicion} disabled={!selectedModelo}>
                 <SelectTrigger className="h-8 text-sm"><SelectValue placeholder="¿Cuál reemplazás?" /></SelectTrigger>
