@@ -5,7 +5,7 @@ import { Navigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Loader2, Settings, FileText, Truck, Calculator, Ruler, Wrench, Calendar, ArrowLeft, TrendingUp, Route, Scale, BarChart3 } from "lucide-react";
+import { Loader2, Settings, FileText, Truck, Calculator, Ruler, Wrench, Calendar, ArrowLeft, TrendingUp, Route, Scale, BarChart3, MessageCircle } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { AppHeader } from "@/components/AppHeader";
@@ -445,6 +445,7 @@ const Index = () => {
                         { title: 'Precios', desc: 'Simulador de flujos de precio', icon: Calculator, to: '/price-flows' },
                         ...(hasRole('Administrator') ? [{ title: 'Competencia', desc: 'Nuestros precios vs MercadoLibre', icon: TrendingUp, to: '/competencia' }] : []),
                         ...(hasRole('Administrator') ? [{ title: 'Ventas', desc: 'Tablero de ventas de Sigcom', icon: BarChart3, to: '/ventas' }] : []),
+                        ...(hasRole('Administrator') ? [{ title: 'Mensajes del bot', desc: 'Lo que le escriben al bot de WhatsApp', icon: MessageCircle, to: '/mensajes-bot' }] : []),
                       ],
                     },
                     {
